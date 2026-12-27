@@ -38,7 +38,8 @@ export function allesLesen() {
     const b = t.objectStore('gewichte').getAll();
     const p = t.objectStore('zustand').get('programm');
     const e = t.objectStore('zustand').get('einstellungen');
-    t.oncomplete = () => ok({ trainings: a.result, gewichte: b.result, programm: p.result, einstellungen: e.result });
+    const aenderungen = t.objectStore('zustand').get('planAenderungen');
+    t.oncomplete = () => ok({ planAenderungen: aenderungen.result || [], trainings: a.result, gewichte: b.result, programm: p.result, einstellungen: e.result });
     t.onerror = () => nein(t.error);
   });
 }
@@ -50,11 +51,27 @@ export const gewichtSpeichern = (x) => schreiben((t) => t.objectStore('gewichte'
 export const gewichtLoeschen = (d) => schreiben((t) => t.objectStore('gewichte').delete(d));
 export const zustandSpeichern = (k, v) => schreiben((t) => t.objectStore('zustand').put(v, k));
 
+/** Speichert eine Einheit, ohne parallele Änderungen an anderen Einheiten zu überschreiben. */
+export async function planEinheitSpeichern(aenderung) {
+  let neu;
+  await schreiben((t) => {
+    const laden = t.objectStore('zustand');
+    const lesen = laden.get('planAenderungen');
+    lesen.onsuccess = () => {
+      neu = (lesen.result || []).filter((x) => x.block !== aenderung.block || x.einheit !== aenderung.einheit);
+      neu.push(aenderung);
+      laden.put(neu, 'planAenderungen');
+    };
+  });
+  return neu;
+}
+
 /** Ersetzt alles in einem Schritt. Geht etwas schief, bleibt der alte Stand erhalten. */
 export const allesErsetzen = (d) => schreiben((t) => {
   for (const l of LAEDEN) t.objectStore(l).clear();
   for (const x of d.trainings) t.objectStore('trainings').put(x);
   for (const x of d.gewichte) t.objectStore('gewichte').put(x);
+  if (d.planAenderungen?.length) t.objectStore('zustand').put(d.planAenderungen, 'planAenderungen');
   if (d.programm) t.objectStore('zustand').put(d.programm, 'programm');
   if (d.einstellungen) t.objectStore('zustand').put(d.einstellungen, 'einstellungen');
 });

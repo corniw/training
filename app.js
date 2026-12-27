@@ -1,10 +1,11 @@
 import * as R from './regeln.js';
 import * as DB from './speicher.js';
 
-const VERSION = '1.0.0';
+const VERSION = '1.1.0';
 const STANDARD = { ablagen: false, stange: 20, scheiben: [], khSprung: 2, baender: [], ton: true, vibration: true, wach: true, design: 'dunkel', groesse: null, startgewicht: null, eiweiss: null, letzterExport: null };
 const TAG = 864e5;
 
+let originalPlan;
 let plan;
 let S; // { trainings, gewichte, programm, einstellungen }
 let ansicht = { tab: 'heute' };
@@ -23,6 +24,7 @@ const minuten = (ms) => Math.max(1, Math.round(ms / 6e4));
 const laufend = () => S.trainings.find((t) => t.status === 'laufend');
 const fertige = () => S.trainings.filter((t) => t.status === 'fertig').sort((a, b) => b.start - a.start);
 const einheitPlan = (id, p = S.programm) => R.planBlock(plan, p).einheiten.find((e) => e.id === id);
+const planSaetzeEinheit = (e, p) => e.uebungen.map((u) => ({ muskel: u.muskel, saetze: u.saetze[R.satzWoche(p)] }));
 const einst = () => S.einstellungen;
 const bandName = (id) => einst().baender.find((b) => b.id === id)?.name ?? 'Band';
 const pauseMittel = (u) => { const [a, b] = u.pause || u.pause_sekunden; return Math.round((a + b) / 2); };
@@ -118,7 +120,7 @@ async function anlegen(id, kater) {
     u.vorschlag = R.gewichtsVorschlag(u, { trainings: S.trainings, einst: einst(), einheit: id, deload, blockId: p.blockId, vor: start });
     return u;
   });
-  const t = { id: neueId(), start, ende: null, status: 'laufend', einheit: id, einheitName: e.name, woche: R.wochenNummer(p), wid: p.wid, blockId: p.blockId, runde: p.runde, variante: p.variante, deload, kater, leistung: {}, leistungManuell: {}, halb: [...new Set(e.uebungen.filter((x) => saetze[x.id].halb).map((x) => x.muskel))], uebungen, geaendert: start };
+  const t = { id: neueId(), start, ende: null, status: 'laufend', einheit: id, einheitName: e.name, planSaetze: planSaetzeEinheit(e, p), woche: R.wochenNummer(p), wid: p.wid, blockId: p.blockId, runde: p.runde, variante: p.variante, deload, kater, leistung: {}, leistungManuell: {}, halb: [...new Set(e.uebungen.filter((x) => saetze[x.id].halb).map((x) => x.muskel))], uebungen, geaendert: start };
   if (!await sicher(DB.trainingSpeichern(t))) return;
   S.trainings.push(t);
   oeffneTraining(t);
@@ -335,9 +337,18 @@ function vSaetze() {
   if (!wochen.some((t) => t.wid === p.wid)) wochen.unshift({ wid: p.wid, woche: R.wochenNummer(p) });
   const wid = wochen.some((t) => t.wid === ansicht.wid) ? ansicht.wid : wochen[0].wid; const ts = S.trainings.filter((t) => t.wid === wid && t.status === 'fertig'); const woche = wochen.find((t) => t.wid === wid).woche;
   const wp = wid === p.wid ? p : { runde: Math.floor((woche - 1) / 5), pos: ((woche - 1) % 5) + 1, variante: ts[0]?.variante || 'normal' };
-  const muskeln = [...new Set(R.planBlock(plan, wp).einheiten.flatMap((e) => e.uebungen.map((u) => u.muskel)))];
+  const einheiten = R.planBlock(wid === p.wid ? plan : originalPlan, wp).einheiten;
+  const alleEintraege = S.trainings.filter((t) => t.wid === wid && t.status !== 'laufend');
+  const urspruenglicheEinheiten = R.planBlock(originalPlan, wp).einheiten;
+  const geplant = einheiten.flatMap((e) => {
+    const t = alleEintraege.find((t) => t.einheit === e.id);
+    const quelle = t ? urspruenglicheEinheiten.find((x) => x.id === e.id) : e;
+    return t?.planSaetze ?? planSaetzeEinheit(quelle, wp);
+  });
+  const gemacht = ts.flatMap((t) => t.uebungen);
+  const muskeln = [...new Set([...geplant, ...gemacht].map((u) => u.muskel))];
   return `<label class="feld"><span>Woche</span><select data-i="wid">${wochen.map((t) => `<option value="${t.wid}" ${t.wid === wid ? 'selected' : ''}>Woche ${t.woche}${t.wid === p.wid ? ' (aktuell)' : ''}</option>`).join('')}</select></label>
-  <div class="tabelle"><table><thead><tr><th>Muskel</th><th>Plan</th><th>Gemacht</th><th>Min.</th><th>Max.</th></tr></thead><tbody>${muskeln.map((m) => { const r = plan.richtwerte_wochensaetze[m]; const g = ts.flatMap((t) => t.uebungen).filter((u) => u.muskel === m).reduce((n, u) => n + R.arbeitssaetze(u).length, 0); return `<tr><td>${esc(m)}</td><td>${R.planSaetzeWoche(plan, wp, m)}</td><td><b>${g}</b></td><td>${r?.minimum ?? ''}</td><td>${r?.maximum_bei_2_einheiten ?? ''}</td></tr>`; }).join('')}</tbody></table></div>
+  <div class="tabelle"><table><thead><tr><th>Muskel</th><th>Plan</th><th>Gemacht</th><th>Min.</th><th>Max.</th></tr></thead><tbody>${muskeln.map((m) => { const r = plan.richtwerte_wochensaetze[m]; const g = ts.flatMap((t) => t.uebungen).filter((u) => u.muskel === m).reduce((n, u) => n + R.arbeitssaetze(u).length, 0); return `<tr><td>${esc(m)}</td><td>${geplant.filter((u) => u.muskel === m).reduce((n, u) => n + u.saetze, 0)}</td><td><b>${g}</b></td><td>${r?.minimum ?? ''}</td><td>${r?.maximum_bei_2_einheiten ?? ''}</td></tr>`; }).join('')}</tbody></table></div>
   <p class="klein leise">Min. und Max. sind Richtwerte von RP Strength für mittlere bis erfahrene Sportler. In Block 1 und in Erholungswochen liegst du absichtlich darunter.</p>`;
 }
 function vGewicht() {
@@ -351,15 +362,101 @@ function vGewicht() {
 
 function planAnsicht() {
   const nr = ansicht.block ?? (S.programm.runde ? 2 : 1); const b = plan.bloecke[nr - 1]; const sw = R.satzWoche(S.programm);
+  if (ansicht.planEinheit) return planEinheitAnsicht(b, b.einheiten.find((e) => e.id === ansicht.planEinheit));
   const kopf = (w) => `<th class="${w === sw ? 'jetzt' : ''}">W${w}</th>`;
   return `<h1>Plan</h1>${waehler('block', 'Block', String(nr), [['1', 'Block 1'], ['2', 'Block 2']])}
   <p>${nr === 1 ? 'Wiedereinstieg: wenige Sätze, viel Reserve. Halte dein Körpergewicht.' : 'Aufbau beim Abnehmen: mehr Sätze und gemischte Wiederholungen.'} W${b.wochen[4]} ist die Erholungswoche.</p>
   <div class="tabelle"><table><thead><tr><th>Woche</th>${b.wochen.map(kopf).join('')}</tr></thead><tbody><tr><td>Reserve</td>${b.wochen.map((w) => `<td class="${w === sw ? 'jetzt' : ''}">${bereich(plan.zielreserve_je_woche[w])}</td>`).join('')}</tr></tbody></table></div>
-  ${b.einheiten.map((e) => `<h2>${esc(e.name)}</h2><div class="tabelle"><table><thead><tr><th>Übung</th><th>Wdh.</th>${b.wochen.map(kopf).join('')}<th>Pause</th></tr></thead><tbody>${e.uebungen.map((u) => `<tr><td>${esc(u.name)}</td><td>${bereich(u.wdh)}</td>${b.wochen.map((w) => `<td class="${w === sw ? 'jetzt' : ''}">${u.saetze[w]}</td>`).join('')}<td>${pauseText({ pause: u.pause_sekunden })}</td></tr>`).join('')}</tbody></table></div>`).join('')}
+  ${b.einheiten.map((e) => `<h2>${esc(e.name)}</h2><button data-a="planEinheit" data-v="${esc(e.id)}" aria-label="${esc(e.name)} bearbeiten">Einheit bearbeiten</button><div class="tabelle"><table><thead><tr><th>Übung</th><th>Wdh.</th>${b.wochen.map(kopf).join('')}<th>Pause</th></tr></thead><tbody>${e.uebungen.map((u) => `<tr><td>${esc(u.name)}</td><td>${bereich(u.wdh)}</td>${b.wochen.map((w) => `<td class="${w === sw ? 'jetzt' : ''}">${u.saetze[w]}</td>`).join('')}<td>${pauseText({ pause: u.pause_sekunden })}</td></tr>`).join('')}</tbody></table></div>`).join('')}
   <h2>Nachlesen</h2>
   <details><summary>So steigerst du dich</summary><p>Reserve heißt: so viele saubere Wiederholungen hättest du noch geschafft.</p><p>Langhantel: etwa 2,5 kg mehr, wenn alles gepasst hat. Kurzhantel: erst mehr Wiederholungen, dann die nächste Stufe. Passt die Reserve nicht, bleibt das Gewicht gleich.</p><p>Kein Muskelkater und besser als geplant: ein Satz mehr. Noch Muskelkater oder knapp: gleich viele Sätze. Schwächer: einmal halbe Sätze.</p></details>
   <details><summary>Ernährung</summary><p>Block 1: Gewicht halten. Ab Block 2: 0,5 bis 1 % pro Woche abnehmen, 6 bis 16 Wochen lang, dann Pause vom Defizit.</p><p>Eiweiß: etwa 1,5 bis 2,2 g pro kg Körpergewicht. Der untere Bereich reicht, wenn du Fett zu verlieren hast. Mehr gehen hilft mehr als zusätzliche Sätze.</p></details>
   <details><summary>Herkunft und Quellen</summary><p>Der Plan beruht auf Texten von Mike Israetel und seiner Firma RP Strength. Israetel hat ihn weder geschrieben noch geprüft. Aufteilung, Übungen, genaue Satzzahlen und die Rechenregeln der App sind Anpassungen.</p><p>Die Satzgrenzen sind Durchschnittswerte. Eine Studie von 2024 fand durch eine Deload-Woche keinen Vorteil beim Muskelaufbau. Die Woche dient hier der Erholung.</p><ul>${[['https://rpstrength.com/expert-advice/gym-return-guide', 'Israetel: Gym-Return Guide, 2020'], ['https://doi.org/10.1519/ssc.0000000000000518', 'Israetel und andere: Mesocycle Progression, 2019'], ['https://pmc.ncbi.nlm.nih.gov/articles/PMC10809978/', 'Coleman und andere: Deload-Studie, 2024'], ['https://rpstrength.com/training-volume-landmarks-muscle-growth/', 'RP Strength: Training Volume Landmarks'], ['https://rpstrength.com/blogs/articles/progressing-for-hypertrophy', 'RP Strength: Progressing for Hypertrophy'], ['https://help.rpstrength.com/hc/en-us/sections/32432459907863-Hypertrophy-Hub', 'RP Help Center: Seiten je Muskel']].map(([u, n]) => `<li><a href="${u}" target="_blank" rel="noopener noreferrer">${n}</a></li>`).join('')}</ul></details>`;
+}
+
+function planEinheitAnsicht(b, e) {
+  return `<button class="text" data-a="planZurueck">Zurück zum Plan</button><p class="kopfzeile">Block ${b.nr}</p>
+  <h1>${esc(e.name)} bearbeiten</h1>
+  <p class="leise">Änderungen gelten für neue Trainings in diesem Block. Die Satzzahlen sind die Grundlage für deine Trainingsvorschläge.</p>
+  <ul class="liste block">${e.uebungen.map((u, i) => `<li><div><b>${esc(u.name)}</b>
+    <p class="klein">${b.wochen.map((w) => `W${w}: ${u.saetze[w]}`).join(' · ')}</p>
+    <div class="reihe"><button data-a="planUebung" data-v="${i}" aria-label="${esc(u.name)} bearbeiten">Bearbeiten</button>
+    <button class="gefahr" data-a="planEntfernen" data-v="${i}" aria-label="${esc(u.name)} aus dem Plan entfernen" ${e.uebungen.length === 1 ? 'disabled' : ''}>Entfernen</button></div>
+  </div></li>`).join('')}</ul><button class="haupt" data-a="planUebung">Übung hinzufügen</button>`;
+}
+
+function planKontext() {
+  const b = plan.bloecke[ansicht.block - 1];
+  return { b, e: b.einheiten.find((e) => e.id === ansicht.planEinheit) };
+}
+
+let planSpeichert = false;
+async function planSpeichern(b, e, uebungen) {
+  if (planSpeichert) return false;
+  planSpeichert = true;
+  try {
+    let aenderungen;
+    const speichern = DB.planEinheitSpeichern({ block: b.nr, einheit: e.id, uebungen });
+    if (!await sicher(speichern.then((x) => { aenderungen = x; }))) return false;
+    S.planAenderungen = aenderungen;
+    plan = R.mitPlanAenderungen(originalPlan, aenderungen);
+    zeige();
+    melde('Plan gespeichert');
+    return true;
+  } finally { planSpeichert = false; }
+}
+
+async function planUebung(index) {
+  if (planSpeichert) return;
+  const { b, e } = planKontext();
+  const alt = index == null ? null : e.uebungen[Number(index)];
+  const muskeln = [...new Set(originalPlan.bloecke.flatMap((x) => x.einheiten.flatMap((y) => y.uebungen.map((u) => u.muskel))))];
+  const optionen = (liste, wert) => liste.map(([id, label]) => `<option value="${esc(id)}" ${id === wert ? 'selected' : ''}>${esc(label)}</option>`).join('');
+  const nummer = (id, label, wert, min, max) => `<label class="feld"><span>${label}</span><input id="${id}" type="number" inputmode="numeric" min="${min}" max="${max}" step="1" value="${wert}"></label>`;
+  let u = alt || { name: '', muskel: muskeln[0], geraet: 'kurzhantel', wdh: [8, 12], pause_sekunden: [90, 90], je_seite: false, braucht_ablagen: false, hinweis: '', saetze: Object.fromEntries(b.wochen.map((w) => [w, 2])) };
+  let fehler = '';
+  for (;;) {
+    const wahl = await frage(alt ? 'Übung bearbeiten' : 'Übung hinzufügen', `
+      ${fehler ? `<p role="alert">${fehler}</p>` : ''}
+      <label class="feld"><span>Name</span><input id="planName" maxlength="120" value="${esc(u.name)}"></label>
+      <label class="feld"><span>Muskelgruppe</span><select id="planMuskel">${optionen(muskeln.map((m) => [m, m]), u.muskel)}</select></label>
+      <label class="feld"><span>Gerät</span><select id="planGeraet">${optionen(Object.entries(R.PLAN_GERAETE), u.geraet)}</select></label>
+      <div class="reihe">${nummer('planWdhMin', 'Wdh. von', u.wdh[0] ?? '', 1, 1000)}${nummer('planWdhMax', 'Wdh. bis', u.wdh[1] ?? '', 1, 1000)}</div>
+      <div class="reihe">${nummer('planPauseMin', 'Pause von (s)', u.pause_sekunden[0] ?? '', 0, 3600)}${nummer('planPauseMax', 'Pause bis (s)', u.pause_sekunden[1] ?? '', 0, 3600)}</div>
+      <label class="schalter"><span>Gewicht und Wiederholungen je Seite</span><input id="planSeite" type="checkbox" ${u.je_seite ? 'checked' : ''}></label>
+      <label class="schalter"><span>Ohne Sicherheitsablagen mindestens 2 Reserve</span><input id="planAblage" type="checkbox" ${u.braucht_ablagen ? 'checked' : ''}></label>
+      <label class="feld"><span>Ausführungshinweis</span><input id="planHinweis" maxlength="1000" value="${esc(u.hinweis)}"></label>
+      <h3>Sätze je Woche</h3><div class="reihe">${b.wochen.map((w) => nummer(`planW${w}`, `Woche ${w}`, u.saetze[w] ?? '', 1, 49)).join('')}</div>
+      ${alt ? '<p class="klein leise">Ein anderer Name oder ein anderes Gerät beginnt einen neuen Übungsverlauf. Alte Einträge bleiben im Verlauf.</p>' : ''}
+      `, [['ja', 'Speichern', 'haupt'], ['nein', 'Abbrechen']]);
+    if (wahl !== 'ja') return;
+    const n = (id) => leseZahl($(`#${id}`).value);
+    const name = $('#planName').value.trim();
+    const geraet = $('#planGeraet').value;
+    u = {
+      id: alt?.name === name && alt.geraet === geraet ? alt.id : `eigen:${neueId()}`,
+      name, geraet, muskel: $('#planMuskel').value,
+      wdh: [n('planWdhMin'), n('planWdhMax')], pause_sekunden: [n('planPauseMin'), n('planPauseMax')],
+      je_seite: $('#planSeite').checked, braucht_ablagen: $('#planAblage').checked,
+      hinweis: $('#planHinweis').value.trim(), saetze: Object.fromEntries(b.wochen.map((w) => [w, n(`planW${w}`)])),
+    };
+    const uebungen = alt ? e.uebungen.map((x) => x === alt ? u : x) : [...e.uebungen, u];
+    if (R.pruefePlanAenderungen([{ block: b.nr, einheit: e.id, uebungen }], originalPlan)) {
+      await planSpeichern(b, e, uebungen);
+      return;
+    }
+    fehler = 'Gib der Übung einen Namen und prüfe Wiederholungen, Pausen und Satzzahlen. Pro Woche sind 1 bis 49 ganze Sätze möglich.';
+  }
+}
+
+async function planEntfernen(index) {
+  if (planSpeichert) return;
+  const { b, e } = planKontext();
+  const u = e.uebungen[Number(index)];
+  if (e.uebungen.length < 2) return;
+  if (await frage(`${u.name} entfernen?`, '<p>Die Übung entfällt in zukünftigen Trainings dieser Einheit. Deine Einträge bleiben im Verlauf.</p>', [['nein', 'Behalten', 'haupt'], ['ja', 'Entfernen', 'gefahr']]) === 'ja') {
+    await planSpeichern(b, e, e.uebungen.filter((x) => x !== u));
+  }
 }
 
 // ---------- Einstellungen ----------
@@ -391,17 +488,17 @@ async function teile(name, inhalt, typ) {
   const a = document.createElement('a'); a.href = URL.createObjectURL(datei); a.download = name; document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 6e4); return true;
 }
 async function exportieren() {
-  const jetzt = Date.now(); const d = { app: 'corniw-training', format: R.FORMAT, exportiert: new Date().toISOString(), trainings: S.trainings, gewichte: S.gewichte, programm: S.programm, einstellungen: { ...einst(), letzterExport: jetzt } };
+  const jetzt = Date.now(); const d = { app: 'corniw-training', format: R.FORMAT, planAenderungen: S.planAenderungen, exportiert: new Date().toISOString(), trainings: S.trainings, gewichte: S.gewichte, programm: S.programm, einstellungen: { ...einst(), letzterExport: jetzt } };
   if (await teile(`training-sicherung-${R.isoTag(new Date())}.json`, JSON.stringify(d), 'application/json')) { einst().letzterExport = jetzt; await speichereEinst(); melde('Sicherung erstellt'); zeige(); }
 }
 async function importieren(datei) {
   let d;
-  try { let roh; try { roh = JSON.parse(await datei.text()); } catch { throw new Error('Die Datei lässt sich nicht lesen. Es wurde nichts geändert.'); } d = R.pruefeImport(roh); } catch (e) { await frage('Import nicht möglich', `<p>${esc(e.message)}</p>`, [['ok', 'Verstanden', 'haupt']]); return; }
+  try { let roh; try { roh = JSON.parse(await datei.text()); } catch { throw new Error('Die Datei lässt sich nicht lesen. Es wurde nichts geändert.'); } d = R.pruefeImport(roh, originalPlan); } catch (e) { await frage('Import nicht möglich', `<p>${esc(e.message)}</p>`, [['ok', 'Verstanden', 'haupt']]); return; }
   const f = d.trainings.filter((t) => t.status === 'fertig').sort((a, b) => a.start - b.start);
   const w = await frage('Sicherung laden', `<p>${f.length} Trainings${f.length ? ` von ${esc(datum(f[0].start, { day: 'numeric', month: 'short', year: 'numeric' }))} bis ${esc(datum(f.at(-1).start, { day: 'numeric', month: 'short', year: 'numeric' }))}` : ''} und ${d.gewichte.length} Gewichtseinträge.</p><p>Auf diesem Gerät: ${fertige().length} Trainings und ${S.gewichte.length} Gewichtseinträge.</p>`, [['misch', 'Zusammenführen', 'haupt'], ['ersetz', 'Alles hier ersetzen', 'gefahr'], ['nein', 'Abbrechen']]);
   if (w !== 'misch' && w !== 'ersetz') return;
-  const neu = w === 'misch' ? R.zusammenfuehren(S, d) : { trainings: d.trainings, gewichte: d.gewichte, programm: d.programm, einstellungen: { ...STANDARD, ...d.einstellungen } };
-  if (await sicher(DB.allesErsetzen(neu))) { S = neu; design(); melde('Sicherung geladen'); ansicht = { tab: 'heute' }; zeige(true); }
+  const neu = w === 'misch' ? R.zusammenfuehren(S, d) : { trainings: d.trainings, gewichte: d.gewichte, programm: d.programm, planAenderungen: d.planAenderungen, einstellungen: { ...STANDARD, ...d.einstellungen } };
+  if (await sicher(DB.allesErsetzen(neu))) { S = neu; plan = R.mitPlanAenderungen(originalPlan, S.planAenderungen); design(); melde('Sicherung geladen'); ansicht = { tab: 'heute' }; zeige(true); }
 }
 async function programmSetzen() {
   if (laufend()) { melde('Beende zuerst das laufende Training.'); return; }
@@ -450,7 +547,7 @@ const aktionen = {
   async ueberspringen(v) {
     if (S.programm.frageVariante) { melde('Wähl zuerst, wie der neue Block beginnt.'); return; }
     const e = einheitPlan(v); if (await frage(`${e.name} überspringen?`, '<p>Die Einheit zählt als erledigt, mit null Sätzen. Wenn du nur heute nicht kannst, lass sie einfach stehen.</p>', [['nein', 'Stehen lassen', 'haupt'], ['ja', 'Überspringen']]) !== 'ja') return;
-    const p = S.programm; const j = Date.now(); const t = { id: neueId(), start: j, ende: j, status: 'uebersprungen', einheit: v, einheitName: e.name, woche: R.wochenNummer(p), wid: p.wid, blockId: p.blockId, deload: R.istDeload(p), uebungen: [], geaendert: j }; const n = R.einheitErledigt(plan, p, v);
+    const p = S.programm; const j = Date.now(); const t = { id: neueId(), start: j, ende: j, status: 'uebersprungen', einheit: v, einheitName: e.name, planSaetze: planSaetzeEinheit(e, p), woche: R.wochenNummer(p), wid: p.wid, blockId: p.blockId, deload: R.istDeload(p), uebungen: [], geaendert: j }; const n = R.einheitErledigt(plan, p, v);
     if (await sicher(DB.trainingUndProgramm(t, n))) { S.trainings.push(t); S.programm = n; ansicht = { tab: 'heute' }; zeige(true); }
   },
   fortsetzen: () => oeffneTraining(laufend()), verwerfen: () => verwerfen(false),
@@ -478,6 +575,9 @@ const aktionen = {
   async gewicht() { const kg = leseZahl($('#gk').value); const d = $('#gd').value; if (!(kg >= 20 && kg <= 400) || !d) { melde('Trag Datum und ein Gewicht zwischen 20 und 400 kg ein.'); return; } const x = { datum: d, kg, geaendert: Date.now() }; if (await sicher(DB.gewichtSpeichern(x))) { S.gewichte = [...S.gewichte.filter((g) => g.datum !== d), x]; melde('Eingetragen'); zeige(); } },
   async gweg(v) { if (await frage('Eintrag löschen?', '', [['nein', 'Behalten', 'haupt'], ['ja', 'Löschen', 'gefahr']]) === 'ja' && await sicher(DB.gewichtLoeschen(v))) { S.gewichte = S.gewichte.filter((g) => g.datum !== v); zeige(); } },
   block(v) { ansicht.block = Number(v); zeige(); },
+  planEinheit(v) { ansicht.block ??= S.programm.runde ? 2 : 1; ansicht.planEinheit = v; zeige(true); },
+  planZurueck() { delete ansicht.planEinheit; zeige(true); },
+  planUebung, planEntfernen,
   async design(v) { einst().design = v; design(); await speichereEinst(); zeige(); },
   async bandneu() { einst().baender.push({ id: neueId(), name: `Band ${einst().baender.length + 1}` }); await speichereEinst(); zeige(); },
   async bandhoch(v) { const b = einst().baender; const i = Number(v); [b[i - 1], b[i]] = [b[i], b[i - 1]]; await speichereEinst(); zeige(); },
@@ -487,9 +587,9 @@ const aktionen = {
   setzen: programmSetzen,
   async neustart() { if (laufend()) { melde('Beende zuerst das laufende Training.'); return; } if (await frage('Programm neu beginnen?', '<p>Du startest wieder in Woche 1. Dein Verlauf bleibt erhalten.</p>', [['nein', 'Abbrechen', 'haupt'], ['ja', 'Neu beginnen']]) !== 'ja') return; await speichereProg(R.programmSetzen(S.programm, 0, 1, [])); ansicht = { tab: 'heute' }; zeige(true); },
   async alles() {
-    if (await frage('Alles löschen?', '<p>Alle Trainings, Gewichte und Einstellungen verschwinden von diesem Gerät. Speichere vorher eine Sicherung.</p>', [['nein', 'Abbrechen', 'haupt'], ['ja', 'Weiter', 'gefahr']]) !== 'ja') return;
+    if (await frage('Alles löschen?', '<p>Alle Trainings, Gewichte, Planänderungen und Einstellungen verschwinden von diesem Gerät. Speichere vorher eine Sicherung.</p>', [['nein', 'Abbrechen', 'haupt'], ['ja', 'Weiter', 'gefahr']]) !== 'ja') return;
     if (await frage('Wirklich endgültig löschen?', '<p>Danach hilft nur noch eine Sicherung.</p>', [['nein', 'Abbrechen', 'haupt'], ['ja', 'Endgültig löschen', 'gefahr']]) !== 'ja') return;
-    const neu = { trainings: [], gewichte: [], programm: R.neuesProgramm(), einstellungen: structuredClone(STANDARD) }; if (await sicher(DB.allesErsetzen(neu))) { S = neu; design(); ansicht = { tab: 'heute' }; zeige(true); }
+    const neu = { trainings: [], planAenderungen: [], gewichte: [], programm: R.neuesProgramm(), einstellungen: structuredClone(STANDARD) }; if (await sicher(DB.allesErsetzen(neu))) { S = neu; plan = R.mitPlanAenderungen(originalPlan, []); design(); ansicht = { tab: 'heute' }; zeige(true); }
   },
   async tzeit(v) { const t = laufend(); t.timer.bis += Number(v) * 1000; timerZeigen(); await speichereTraining(t); }, async tweg() { const t = laufend(); t.timer = null; timerZeigen(); await speichereTraining(t); },
   update() { updateWill = true; wartend?.postMessage('uebernehmen'); },
@@ -536,9 +636,10 @@ async function offline() {
 
 async function los() {
   try {
-    [plan] = await Promise.all([fetch('trainingsplan.json').then((r) => { if (!r.ok) throw new Error('Der Trainingsplan fehlt.'); return r.json(); }), DB.oeffnen()]);
+    [originalPlan] = await Promise.all([fetch('trainingsplan.json').then((r) => { if (!r.ok) throw new Error('Der Trainingsplan fehlt.'); return r.json(); }), DB.oeffnen()]);
     const d = await DB.allesLesen();
-    S = { trainings: d.trainings, gewichte: d.gewichte, programm: d.programm || R.neuesProgramm(), einstellungen: { ...structuredClone(STANDARD), ...d.einstellungen } };
+    plan = R.mitPlanAenderungen(originalPlan, d.planAenderungen);
+    S = { planAenderungen: d.planAenderungen, trainings: d.trainings, gewichte: d.gewichte, programm: d.programm || R.neuesProgramm(), einstellungen: { ...structuredClone(STANDARD), ...d.einstellungen } };
     if (!d.programm) await DB.zustandSpeichern('programm', S.programm);
     design();
     const t = laufend(); if (t) oeffneTraining(t); else zeige();

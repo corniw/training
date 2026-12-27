@@ -417,8 +417,47 @@ export function gewichtsTrend(gewichte) {
 
 // ---------- Daten prüfen und zusammenführen ----------
 
-export const FORMAT = 1;
-const MIGRATIONEN = { /* 1: (d) => ({ ...d, format: 2 }) */ };
+export const FORMAT = 2;
+const MIGRATIONEN = { 1: (d) => ({ ...d, format: 2, planAenderungen: [] }) };
+
+export const PLAN_GERAETE = {
+  langhantel: 'Langhantel', kurzhantel: 'Kurzhantel', klimmzug: 'Klimmzug mit Bandoption',
+  ohne_oder_zusatzgewicht: 'Körpergewicht oder Zusatzgewicht',
+};
+
+export function mitPlanAenderungen(original, aenderungen) {
+  const plan = structuredClone(original);
+  for (const { block, einheit, uebungen } of aenderungen) {
+    plan.bloecke[block - 1].einheiten.find((e) => e.id === einheit).uebungen = structuredClone(uebungen);
+  }
+  return plan;
+}
+
+export function pruefePlanAenderungen(aenderungen, original) {
+  const schluessel = new Set();
+  const ganz = (n, min, max) => Number.isInteger(n) && n >= min && n <= max;
+  const spanne = (x, min, max) => Array.isArray(x) && x.length === 2
+    && x.every((n) => ganz(n, min, max)) && x[0] <= x[1];
+  const muskeln = new Set(original.bloecke.flatMap((b) => b.einheiten.flatMap((e) => e.uebungen.map((u) => u.muskel))));
+  if (!Array.isArray(aenderungen)) return false;
+  return aenderungen.every((x) => {
+    const block = original.bloecke.find((b) => b.nr === x?.block);
+    if (!block?.einheiten.some((e) => e.id === x.einheit)) return false;
+    const k = `${x.block}:${x.einheit}`;
+    if (schluessel.has(k)) return false;
+    schluessel.add(k);
+    const ids = new Set();
+    return Array.isArray(x.uebungen) && x.uebungen.length > 0 && x.uebungen.every((u) => {
+      if (!u || !/^[a-z0-9_:-]{1,120}$/.test(u.id) || ids.has(u.id)) return false;
+      ids.add(u.id);
+      return text(u.name, 120) && u.name.trim() && muskeln.has(u.muskel) && Object.hasOwn(PLAN_GERAETE, u.geraet)
+        && spanne(u.wdh, 1, 1000) && spanne(u.pause_sekunden, 0, 3600)
+        && typeof u.je_seite === 'boolean' && typeof u.braucht_ablagen === 'boolean'
+        && text(u.hinweis, 1000) && block.wochen.every((w) => ganz(u.saetze?.[w], 1, 49));
+    });
+  });
+}
+
 
 export function migrieren(d) {
   let x = d;
@@ -431,13 +470,14 @@ const text = (x, max = 300) => typeof x === 'string' && x.length <= max;
 const paar = (x) => Array.isArray(x) && x.length === 2 && x.every((n) => zahl(n, 0, 10000));
 
 /** Prüft eine Importdatei. Wirft einen Fehler mit verständlichem Text. */
-export function pruefeImport(roh) {
+export function pruefeImport(roh, originalPlan) {
   const nein = (t) => { throw new Error(t); };
   if (!roh || typeof roh !== 'object' || roh.app !== 'corniw-training') nein('Das ist keine Sicherung dieser App.');
   if (!Number.isInteger(roh.format) || roh.format < 1) nein('Die Version der Sicherung fehlt.');
   if (roh.format > FORMAT) nein('Die Sicherung stammt aus einer neueren App-Version. Aktualisiere zuerst die App.');
   const d = migrieren(roh);
   if (!Array.isArray(d.trainings) || !Array.isArray(d.gewichte)) nein('Die Sicherung ist unvollständig.');
+  if (!pruefePlanAenderungen(d.planAenderungen, originalPlan)) nein('Der angepasste Plan in der Sicherung ist beschädigt. Es wurde nichts geändert.');
   const ids = new Set();
   for (const t of d.trainings) {
     const ok = t && text(t.id, 80) && !ids.has(t.id) && zahl(t.start, 0, 9e15) && (t.ende == null || zahl(t.ende, 0, 9e15)) && text(t.einheit, 40) && text(t.einheitName, 80)
@@ -445,7 +485,9 @@ export function pruefeImport(roh) {
       && t.uebungen.every((u) => u && text(u.id, 120) && text(u.name, 120) && text(u.muskel, 60) && text(u.geraet, 40) && paar(u.wdh) && paar(u.reserve) && paar(u.pause) && zahl(u.soll, 0, 50)
         && (u.notiz == null || text(u.notiz, 2000)) && Array.isArray(u.saetze)
         && u.saetze.every((s) => s && zahl(s.wdh, 0, 1000) && (s.kg == null || zahl(s.kg, 0, 1000)) && (s.res == null || zahl(s.res, 0, 50)) && (s.band == null || text(s.band, 80))));
-    if (!ok) nein('Ein Training in der Sicherung ist beschädigt. Es wurde nichts geändert.');
+    const planSaetzeOk = t?.planSaetze == null || (Array.isArray(t.planSaetze)
+      && t.planSaetze.every((u) => u && text(u.muskel, 60) && zahl(u.saetze, 1, 49)));
+    if (!ok || !planSaetzeOk) nein('Ein Training in der Sicherung ist beschädigt. Es wurde nichts geändert.');
     ids.add(t.id);
   }
   for (const g of d.gewichte) if (!g || !/^\d{4}-\d\d-\d\d$/.test(g.datum) || !zahl(g.kg, 20, 400)) nein('Ein Gewichtseintrag in der Sicherung ist beschädigt. Es wurde nichts geändert.');
@@ -473,7 +515,9 @@ export function zusammenfuehren(hier, neu) {
   const neuer = letzter(neu) > letzter(hier) ? neu : hier;
   const baender = [...hier.einstellungen.baender];
   for (const b of neu.einstellungen.baender) if (!baender.some((x) => x.id === b.id)) baender.push(b);
-  return { trainings, gewichte: misch(hier.gewichte, neu.gewichte, 'datum'), programm: neuer.programm, einstellungen: hier.trainings.length ? { ...hier.einstellungen, baender } : { ...hier.einstellungen, ...neu.einstellungen } };
+  const planAenderungen = new Map((neu.planAenderungen || []).map((x) => [`${x.block}:${x.einheit}`, x]));
+  for (const x of hier.planAenderungen || []) planAenderungen.set(`${x.block}:${x.einheit}`, x);
+  return { trainings, planAenderungen: [...planAenderungen.values()], gewichte: misch(hier.gewichte, neu.gewichte, 'datum'), programm: neuer.programm, einstellungen: hier.trainings.length ? { ...hier.einstellungen, baender } : { ...hier.einstellungen, ...neu.einstellungen } };
 }
 
 export function csv(trainings, baender) {
