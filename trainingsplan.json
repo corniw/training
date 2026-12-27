@@ -1,0 +1,1241 @@
+{
+ "format_version": 1,
+ "titel": "Trainingsplan nach Mike Israetel (angepasst)",
+ "einheiten_reihenfolge": [
+  "ok_a",
+  "uk_a",
+  "ok_b",
+  "uk_b"
+ ],
+ "zielreserve_je_woche": {
+  "1": [
+   4,
+   5
+  ],
+  "2": [
+   3,
+   4
+  ],
+  "3": [
+   2,
+   3
+  ],
+  "4": [
+   1,
+   2
+  ],
+  "5": [
+   4,
+   5
+  ],
+  "6": [
+   4,
+   4
+  ],
+  "7": [
+   3,
+   3
+  ],
+  "8": [
+   2,
+   2
+  ],
+  "9": [
+   1,
+   1
+  ],
+  "10": [
+   4,
+   5
+  ]
+ },
+ "bloecke": [
+  {
+   "nr": 1,
+   "name": "Wiedereinstieg",
+   "wochen": [
+    1,
+    2,
+    3,
+    4,
+    5
+   ],
+   "deload_woche": 5,
+   "einheiten": [
+    {
+     "id": "ok_a",
+     "name": "Oberkörper A",
+     "uebungen": [
+      {
+       "id": "bankdruecken",
+       "name": "Bankdrücken, Langhantel",
+       "muskel": "Brust",
+       "geraet": "langhantel",
+       "wdh": [
+        5,
+        10
+       ],
+       "pause_sekunden": [
+        120,
+        180
+       ],
+       "saetze": {
+        "1": 2,
+        "2": 3,
+        "3": 3,
+        "4": 4,
+        "5": 2
+       },
+       "je_seite": false,
+       "braucht_ablagen": true,
+       "hinweis": "Nur mit Sicherheitsablagen im Rack. Ohne Ablagen immer mindestens 2 Reserve."
+      },
+      {
+       "id": "klimmzug",
+       "name": "Klimmzüge mit Bandhilfe",
+       "muskel": "Rücken",
+       "geraet": "klimmzug",
+       "wdh": [
+        5,
+        10
+       ],
+       "pause_sekunden": [
+        120,
+        180
+       ],
+       "saetze": {
+        "1": 2,
+        "2": 2,
+        "3": 3,
+        "4": 3,
+        "5": 1
+       },
+       "je_seite": false,
+       "braucht_ablagen": false,
+       "hinweis": "Unten ganz aushängen, oben Kinn über die Stange. Band so wählen, dass die Reserve bleibt."
+      },
+      {
+       "id": "kh_rudern",
+       "name": "Kurzhantelrudern, Brust auf der Schrägbank",
+       "muskel": "Rücken",
+       "geraet": "kurzhantel",
+       "wdh": [
+        8,
+        12
+       ],
+       "pause_sekunden": [
+        120,
+        120
+       ],
+       "saetze": {
+        "1": 1,
+        "2": 2,
+        "3": 2,
+        "4": 3,
+        "5": 1
+       },
+       "je_seite": false,
+       "braucht_ablagen": false,
+       "hinweis": ""
+      },
+      {
+       "id": "seitheben",
+       "name": "Seitheben",
+       "muskel": "Seitliche Schulter",
+       "geraet": "kurzhantel",
+       "wdh": [
+        10,
+        20
+       ],
+       "pause_sekunden": [
+        60,
+        60
+       ],
+       "saetze": {
+        "1": 2,
+        "2": 2,
+        "3": 3,
+        "4": 3,
+        "5": 1
+       },
+       "je_seite": false,
+       "braucht_ablagen": false,
+       "hinweis": ""
+      },
+      {
+       "id": "trizeps_ueber_kopf",
+       "name": "Trizepsstrecken über Kopf",
+       "muskel": "Trizeps",
+       "geraet": "kurzhantel",
+       "wdh": [
+        10,
+        20
+       ],
+       "pause_sekunden": [
+        60,
+        60
+       ],
+       "saetze": {
+        "1": 1,
+        "2": 2,
+        "3": 2,
+        "4": 3,
+        "5": 1
+       },
+       "je_seite": false,
+       "braucht_ablagen": false,
+       "hinweis": ""
+      },
+      {
+       "id": "curls_schraegbank",
+       "name": "Kurzhantelcurls auf der Schrägbank",
+       "muskel": "Bizeps",
+       "geraet": "kurzhantel",
+       "wdh": [
+        10,
+        20
+       ],
+       "pause_sekunden": [
+        60,
+        60
+       ],
+       "saetze": {
+        "1": 1,
+        "2": 2,
+        "3": 2,
+        "4": 3,
+        "5": 1
+       },
+       "je_seite": false,
+       "braucht_ablagen": false,
+       "hinweis": ""
+      }
+     ]
+    },
+    {
+     "id": "uk_a",
+     "name": "Unterkörper A",
+     "uebungen": [
+      {
+       "id": "kniebeuge",
+       "name": "Kniebeuge, Stange hoch auf dem Nacken",
+       "muskel": "Vorderer Oberschenkel",
+       "geraet": "langhantel",
+       "wdh": [
+        5,
+        10
+       ],
+       "pause_sekunden": [
+        180,
+        180
+       ],
+       "saetze": {
+        "1": 2,
+        "2": 3,
+        "3": 3,
+        "4": 4,
+        "5": 2
+       },
+       "je_seite": false,
+       "braucht_ablagen": true,
+       "hinweis": "So tief, wie es mit geradem Rücken geht. Fehlt Beweglichkeit, Fersen auf zwei kleine Scheiben stellen."
+      },
+      {
+       "id": "bulgarische_kniebeuge",
+       "name": "Bulgarische Kniebeuge, je Seite",
+       "muskel": "Vorderer Oberschenkel",
+       "geraet": "kurzhantel",
+       "wdh": [
+        8,
+        12
+       ],
+       "pause_sekunden": [
+        120,
+        120
+       ],
+       "saetze": {
+        "1": 1,
+        "2": 1,
+        "3": 2,
+        "4": 2,
+        "5": 1
+       },
+       "je_seite": true,
+       "braucht_ablagen": false,
+       "hinweis": "Beide Seiten zusammen sind ein Satz. Wiederholungen je Seite."
+      },
+      {
+       "id": "beincurl_kh",
+       "name": "Beincurl mit Kurzhantel, Bauchlage auf der Bank",
+       "muskel": "Hinterer Oberschenkel",
+       "geraet": "kurzhantel",
+       "wdh": [
+        10,
+        20
+       ],
+       "pause_sekunden": [
+        60,
+        120
+       ],
+       "saetze": {
+        "1": 2,
+        "2": 2,
+        "3": 2,
+        "4": 3,
+        "5": 1
+       },
+       "je_seite": false,
+       "braucht_ablagen": false,
+       "hinweis": "Kurzhantel zwischen die Füße klemmen. Wenn das wackelt, ein am Rack befestigtes Band nehmen."
+      },
+      {
+       "id": "wadenheben",
+       "name": "Wadenheben auf einer Stufe",
+       "muskel": "Waden",
+       "geraet": "ohne_oder_zusatzgewicht",
+       "wdh": [
+        10,
+        20
+       ],
+       "pause_sekunden": [
+        60,
+        60
+       ],
+       "saetze": {
+        "1": 2,
+        "2": 2,
+        "3": 3,
+        "4": 3,
+        "5": 1
+       },
+       "je_seite": false,
+       "braucht_ablagen": false,
+       "hinweis": ""
+      },
+      {
+       "id": "knieheben",
+       "name": "Knieheben im Hängen",
+       "muskel": "Bauch",
+       "geraet": "ohne_oder_zusatzgewicht",
+       "wdh": [
+        8,
+        15
+       ],
+       "pause_sekunden": [
+        60,
+        60
+       ],
+       "saetze": {
+        "1": 1,
+        "2": 2,
+        "3": 2,
+        "4": 3,
+        "5": 1
+       },
+       "je_seite": false,
+       "braucht_ablagen": false,
+       "hinweis": ""
+      }
+     ]
+    },
+    {
+     "id": "ok_b",
+     "name": "Oberkörper B",
+     "uebungen": [
+      {
+       "id": "schraegbank_kh",
+       "name": "Schrägbankdrücken, Kurzhanteln",
+       "muskel": "Brust",
+       "geraet": "kurzhantel",
+       "wdh": [
+        8,
+        12
+       ],
+       "pause_sekunden": [
+        120,
+        180
+       ],
+       "saetze": {
+        "1": 2,
+        "2": 2,
+        "3": 3,
+        "4": 3,
+        "5": 1
+       },
+       "je_seite": false,
+       "braucht_ablagen": false,
+       "hinweis": ""
+      },
+      {
+       "id": "lh_rudern",
+       "name": "Vorgebeugtes Rudern, Langhantel",
+       "muskel": "Rücken",
+       "geraet": "langhantel",
+       "wdh": [
+        8,
+        12
+       ],
+       "pause_sekunden": [
+        120,
+        180
+       ],
+       "saetze": {
+        "1": 2,
+        "2": 2,
+        "3": 3,
+        "4": 3,
+        "5": 1
+       },
+       "je_seite": false,
+       "braucht_ablagen": false,
+       "hinweis": ""
+      },
+      {
+       "id": "klimmzug_untergriff",
+       "name": "Klimmzüge im Untergriff mit Bandhilfe",
+       "muskel": "Rücken",
+       "geraet": "klimmzug",
+       "wdh": [
+        5,
+        10
+       ],
+       "pause_sekunden": [
+        120,
+        120
+       ],
+       "saetze": {
+        "1": 1,
+        "2": 2,
+        "3": 2,
+        "4": 3,
+        "5": 1
+       },
+       "je_seite": false,
+       "braucht_ablagen": false,
+       "hinweis": "Unten ganz aushängen, oben Kinn über die Stange. Band so wählen, dass die Reserve bleibt."
+      },
+      {
+       "id": "seitheben",
+       "name": "Seitheben",
+       "muskel": "Seitliche Schulter",
+       "geraet": "kurzhantel",
+       "wdh": [
+        10,
+        20
+       ],
+       "pause_sekunden": [
+        60,
+        60
+       ],
+       "saetze": {
+        "1": 2,
+        "2": 3,
+        "3": 3,
+        "4": 4,
+        "5": 1
+       },
+       "je_seite": false,
+       "braucht_ablagen": false,
+       "hinweis": ""
+      },
+      {
+       "id": "reverse_flys",
+       "name": "Reverse Flys, Kurzhanteln",
+       "muskel": "Hintere Schulter",
+       "geraet": "kurzhantel",
+       "wdh": [
+        10,
+        20
+       ],
+       "pause_sekunden": [
+        60,
+        60
+       ],
+       "saetze": {
+        "1": 1,
+        "2": 1,
+        "3": 2,
+        "4": 2,
+        "5": 1
+       },
+       "je_seite": false,
+       "braucht_ablagen": false,
+       "hinweis": ""
+      },
+      {
+       "id": "trizeps_liegend",
+       "name": "Trizepsdrücken liegend, Kurzhanteln",
+       "muskel": "Trizeps",
+       "geraet": "kurzhantel",
+       "wdh": [
+        10,
+        20
+       ],
+       "pause_sekunden": [
+        60,
+        60
+       ],
+       "saetze": {
+        "1": 1,
+        "2": 2,
+        "3": 2,
+        "4": 3,
+        "5": 1
+       },
+       "je_seite": false,
+       "braucht_ablagen": false,
+       "hinweis": ""
+      },
+      {
+       "id": "hammercurls",
+       "name": "Hammercurls",
+       "muskel": "Bizeps",
+       "geraet": "kurzhantel",
+       "wdh": [
+        10,
+        20
+       ],
+       "pause_sekunden": [
+        60,
+        60
+       ],
+       "saetze": {
+        "1": 1,
+        "2": 2,
+        "3": 2,
+        "4": 3,
+        "5": 1
+       },
+       "je_seite": false,
+       "braucht_ablagen": false,
+       "hinweis": ""
+      }
+     ]
+    },
+    {
+     "id": "uk_b",
+     "name": "Unterkörper B",
+     "uebungen": [
+      {
+       "id": "rumaenisches_kreuzheben",
+       "name": "Rumänisches Kreuzheben, Langhantel",
+       "muskel": "Hinterer Oberschenkel",
+       "geraet": "langhantel",
+       "wdh": [
+        5,
+        10
+       ],
+       "pause_sekunden": [
+        180,
+        180
+       ],
+       "saetze": {
+        "1": 2,
+        "2": 2,
+        "3": 3,
+        "4": 3,
+        "5": 1
+       },
+       "je_seite": false,
+       "braucht_ablagen": false,
+       "hinweis": "Hüfte nach hinten schieben, Rücken gerade, Knie leicht gebeugt, unten kurz halten."
+      },
+      {
+       "id": "frontkniebeuge",
+       "name": "Frontkniebeuge",
+       "muskel": "Vorderer Oberschenkel",
+       "geraet": "langhantel",
+       "wdh": [
+        5,
+        10
+       ],
+       "pause_sekunden": [
+        180,
+        180
+       ],
+       "saetze": {
+        "1": 2,
+        "2": 2,
+        "3": 3,
+        "4": 3,
+        "5": 1
+       },
+       "je_seite": false,
+       "braucht_ablagen": true,
+       "hinweis": "So tief, wie es mit geradem Rücken geht. Fehlt Beweglichkeit, Fersen auf zwei kleine Scheiben stellen."
+      },
+      {
+       "id": "wadenheben",
+       "name": "Wadenheben auf einer Stufe",
+       "muskel": "Waden",
+       "geraet": "ohne_oder_zusatzgewicht",
+       "wdh": [
+        10,
+        20
+       ],
+       "pause_sekunden": [
+        60,
+        60
+       ],
+       "saetze": {
+        "1": 2,
+        "2": 2,
+        "3": 3,
+        "4": 3,
+        "5": 1
+       },
+       "je_seite": false,
+       "braucht_ablagen": false,
+       "hinweis": ""
+      },
+      {
+       "id": "crunches",
+       "name": "Crunches mit Gewicht",
+       "muskel": "Bauch",
+       "geraet": "ohne_oder_zusatzgewicht",
+       "wdh": [
+        10,
+        20
+       ],
+       "pause_sekunden": [
+        60,
+        60
+       ],
+       "saetze": {
+        "1": 1,
+        "2": 2,
+        "3": 2,
+        "4": 3,
+        "5": 1
+       },
+       "je_seite": false,
+       "braucht_ablagen": false,
+       "hinweis": ""
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "nr": 2,
+   "name": "Aufbau beim Abnehmen",
+   "wochen": [
+    6,
+    7,
+    8,
+    9,
+    10
+   ],
+   "deload_woche": 10,
+   "einheiten": [
+    {
+     "id": "ok_a",
+     "name": "Oberkörper A",
+     "uebungen": [
+      {
+       "id": "bankdruecken",
+       "name": "Bankdrücken, Langhantel",
+       "muskel": "Brust",
+       "geraet": "langhantel",
+       "wdh": [
+        5,
+        10
+       ],
+       "pause_sekunden": [
+        120,
+        180
+       ],
+       "saetze": {
+        "6": 3,
+        "7": 4,
+        "8": 4,
+        "9": 5,
+        "10": 2
+       },
+       "je_seite": false,
+       "braucht_ablagen": true,
+       "hinweis": "Nur mit Sicherheitsablagen im Rack. Ohne Ablagen immer mindestens 2 Reserve."
+      },
+      {
+       "id": "klimmzug",
+       "name": "Klimmzüge mit weniger Bandhilfe",
+       "muskel": "Rücken",
+       "geraet": "klimmzug",
+       "wdh": [
+        5,
+        10
+       ],
+       "pause_sekunden": [
+        120,
+        120
+       ],
+       "saetze": {
+        "6": 3,
+        "7": 3,
+        "8": 4,
+        "9": 4,
+        "10": 2
+       },
+       "je_seite": false,
+       "braucht_ablagen": false,
+       "hinweis": "Unten ganz aushängen, oben Kinn über die Stange. Band so wählen, dass die Reserve bleibt."
+      },
+      {
+       "id": "kh_rudern",
+       "name": "Kurzhantelrudern, Brust auf der Schrägbank",
+       "muskel": "Rücken",
+       "geraet": "kurzhantel",
+       "wdh": [
+        10,
+        20
+       ],
+       "pause_sekunden": [
+        60,
+        120
+       ],
+       "saetze": {
+        "6": 2,
+        "7": 3,
+        "8": 3,
+        "9": 4,
+        "10": 1
+       },
+       "je_seite": false,
+       "braucht_ablagen": false,
+       "hinweis": ""
+      },
+      {
+       "id": "seitheben",
+       "name": "Seitheben",
+       "muskel": "Seitliche Schulter",
+       "geraet": "kurzhantel",
+       "wdh": [
+        10,
+        20
+       ],
+       "pause_sekunden": [
+        60,
+        60
+       ],
+       "saetze": {
+        "6": 3,
+        "7": 3,
+        "8": 4,
+        "9": 4,
+        "10": 2
+       },
+       "je_seite": false,
+       "braucht_ablagen": false,
+       "hinweis": ""
+      },
+      {
+       "id": "trizeps_ueber_kopf",
+       "name": "Trizepsstrecken über Kopf",
+       "muskel": "Trizeps",
+       "geraet": "kurzhantel",
+       "wdh": [
+        10,
+        20
+       ],
+       "pause_sekunden": [
+        60,
+        60
+       ],
+       "saetze": {
+        "6": 2,
+        "7": 3,
+        "8": 3,
+        "9": 4,
+        "10": 1
+       },
+       "je_seite": false,
+       "braucht_ablagen": false,
+       "hinweis": ""
+      },
+      {
+       "id": "curls_schraegbank",
+       "name": "Kurzhantelcurls auf der Schrägbank",
+       "muskel": "Bizeps",
+       "geraet": "kurzhantel",
+       "wdh": [
+        10,
+        20
+       ],
+       "pause_sekunden": [
+        60,
+        60
+       ],
+       "saetze": {
+        "6": 2,
+        "7": 3,
+        "8": 3,
+        "9": 4,
+        "10": 1
+       },
+       "je_seite": false,
+       "braucht_ablagen": false,
+       "hinweis": ""
+      }
+     ]
+    },
+    {
+     "id": "uk_a",
+     "name": "Unterkörper A",
+     "uebungen": [
+      {
+       "id": "kniebeuge",
+       "name": "Kniebeuge, Stange hoch auf dem Nacken",
+       "muskel": "Vorderer Oberschenkel",
+       "geraet": "langhantel",
+       "wdh": [
+        5,
+        10
+       ],
+       "pause_sekunden": [
+        180,
+        180
+       ],
+       "saetze": {
+        "6": 3,
+        "7": 4,
+        "8": 4,
+        "9": 5,
+        "10": 2
+       },
+       "je_seite": false,
+       "braucht_ablagen": true,
+       "hinweis": "So tief, wie es mit geradem Rücken geht. Fehlt Beweglichkeit, Fersen auf zwei kleine Scheiben stellen."
+      },
+      {
+       "id": "bulgarische_kniebeuge",
+       "name": "Bulgarische Kniebeuge, je Seite",
+       "muskel": "Vorderer Oberschenkel",
+       "geraet": "kurzhantel",
+       "wdh": [
+        10,
+        15
+       ],
+       "pause_sekunden": [
+        120,
+        120
+       ],
+       "saetze": {
+        "6": 2,
+        "7": 2,
+        "8": 3,
+        "9": 3,
+        "10": 1
+       },
+       "je_seite": true,
+       "braucht_ablagen": false,
+       "hinweis": "Beide Seiten zusammen sind ein Satz. Wiederholungen je Seite."
+      },
+      {
+       "id": "beincurl_kh",
+       "name": "Beincurl mit Kurzhantel, Bauchlage auf der Bank",
+       "muskel": "Hinterer Oberschenkel",
+       "geraet": "kurzhantel",
+       "wdh": [
+        10,
+        20
+       ],
+       "pause_sekunden": [
+        60,
+        60
+       ],
+       "saetze": {
+        "6": 2,
+        "7": 3,
+        "8": 3,
+        "9": 4,
+        "10": 1
+       },
+       "je_seite": false,
+       "braucht_ablagen": false,
+       "hinweis": "Kurzhantel zwischen die Füße klemmen. Wenn das wackelt, ein am Rack befestigtes Band nehmen."
+      },
+      {
+       "id": "wadenheben",
+       "name": "Wadenheben auf einer Stufe",
+       "muskel": "Waden",
+       "geraet": "ohne_oder_zusatzgewicht",
+       "wdh": [
+        10,
+        20
+       ],
+       "pause_sekunden": [
+        60,
+        60
+       ],
+       "saetze": {
+        "6": 3,
+        "7": 3,
+        "8": 4,
+        "9": 4,
+        "10": 2
+       },
+       "je_seite": false,
+       "braucht_ablagen": false,
+       "hinweis": ""
+      },
+      {
+       "id": "knieheben",
+       "name": "Knieheben im Hängen",
+       "muskel": "Bauch",
+       "geraet": "ohne_oder_zusatzgewicht",
+       "wdh": [
+        10,
+        20
+       ],
+       "pause_sekunden": [
+        60,
+        60
+       ],
+       "saetze": {
+        "6": 2,
+        "7": 3,
+        "8": 3,
+        "9": 4,
+        "10": 1
+       },
+       "je_seite": false,
+       "braucht_ablagen": false,
+       "hinweis": ""
+      }
+     ]
+    },
+    {
+     "id": "ok_b",
+     "name": "Oberkörper B",
+     "uebungen": [
+      {
+       "id": "schraegbank_kh",
+       "name": "Schrägbankdrücken, Kurzhanteln",
+       "muskel": "Brust",
+       "geraet": "kurzhantel",
+       "wdh": [
+        10,
+        20
+       ],
+       "pause_sekunden": [
+        120,
+        120
+       ],
+       "saetze": {
+        "6": 3,
+        "7": 3,
+        "8": 4,
+        "9": 4,
+        "10": 2
+       },
+       "je_seite": false,
+       "braucht_ablagen": false,
+       "hinweis": ""
+      },
+      {
+       "id": "lh_rudern",
+       "name": "Vorgebeugtes Rudern, Langhantel",
+       "muskel": "Rücken",
+       "geraet": "langhantel",
+       "wdh": [
+        10,
+        15
+       ],
+       "pause_sekunden": [
+        120,
+        120
+       ],
+       "saetze": {
+        "6": 3,
+        "7": 3,
+        "8": 4,
+        "9": 4,
+        "10": 2
+       },
+       "je_seite": false,
+       "braucht_ablagen": false,
+       "hinweis": ""
+      },
+      {
+       "id": "klimmzug_untergriff",
+       "name": "Klimmzüge im Untergriff mit Bandhilfe",
+       "muskel": "Rücken",
+       "geraet": "klimmzug",
+       "wdh": [
+        5,
+        10
+       ],
+       "pause_sekunden": [
+        120,
+        120
+       ],
+       "saetze": {
+        "6": 2,
+        "7": 3,
+        "8": 3,
+        "9": 4,
+        "10": 1
+       },
+       "je_seite": false,
+       "braucht_ablagen": false,
+       "hinweis": "Unten ganz aushängen, oben Kinn über die Stange. Band so wählen, dass die Reserve bleibt."
+      },
+      {
+       "id": "seitheben",
+       "name": "Seitheben",
+       "muskel": "Seitliche Schulter",
+       "geraet": "kurzhantel",
+       "wdh": [
+        20,
+        30
+       ],
+       "pause_sekunden": [
+        30,
+        30
+       ],
+       "saetze": {
+        "6": 3,
+        "7": 3,
+        "8": 4,
+        "9": 4,
+        "10": 2
+       },
+       "je_seite": false,
+       "braucht_ablagen": false,
+       "hinweis": ""
+      },
+      {
+       "id": "reverse_flys",
+       "name": "Reverse Flys, Kurzhanteln",
+       "muskel": "Hintere Schulter",
+       "geraet": "kurzhantel",
+       "wdh": [
+        10,
+        20
+       ],
+       "pause_sekunden": [
+        30,
+        30
+       ],
+       "saetze": {
+        "6": 2,
+        "7": 2,
+        "8": 3,
+        "9": 3,
+        "10": 1
+       },
+       "je_seite": false,
+       "braucht_ablagen": false,
+       "hinweis": ""
+      },
+      {
+       "id": "trizeps_liegend",
+       "name": "Trizepsdrücken liegend, Kurzhanteln",
+       "muskel": "Trizeps",
+       "geraet": "kurzhantel",
+       "wdh": [
+        10,
+        20
+       ],
+       "pause_sekunden": [
+        30,
+        60
+       ],
+       "saetze": {
+        "6": 3,
+        "7": 3,
+        "8": 4,
+        "9": 4,
+        "10": 1
+       },
+       "je_seite": false,
+       "braucht_ablagen": false,
+       "hinweis": ""
+      },
+      {
+       "id": "hammercurls",
+       "name": "Hammercurls",
+       "muskel": "Bizeps",
+       "geraet": "kurzhantel",
+       "wdh": [
+        10,
+        20
+       ],
+       "pause_sekunden": [
+        30,
+        60
+       ],
+       "saetze": {
+        "6": 3,
+        "7": 3,
+        "8": 4,
+        "9": 4,
+        "10": 1
+       },
+       "je_seite": false,
+       "braucht_ablagen": false,
+       "hinweis": ""
+      }
+     ]
+    },
+    {
+     "id": "uk_b",
+     "name": "Unterkörper B",
+     "uebungen": [
+      {
+       "id": "rumaenisches_kreuzheben",
+       "name": "Rumänisches Kreuzheben, Langhantel",
+       "muskel": "Hinterer Oberschenkel",
+       "geraet": "langhantel",
+       "wdh": [
+        5,
+        10
+       ],
+       "pause_sekunden": [
+        180,
+        180
+       ],
+       "saetze": {
+        "6": 3,
+        "7": 3,
+        "8": 3,
+        "9": 4,
+        "10": 2
+       },
+       "je_seite": false,
+       "braucht_ablagen": false,
+       "hinweis": "Hüfte nach hinten schieben, Rücken gerade, Knie leicht gebeugt, unten kurz halten."
+      },
+      {
+       "id": "frontkniebeuge",
+       "name": "Frontkniebeuge",
+       "muskel": "Vorderer Oberschenkel",
+       "geraet": "langhantel",
+       "wdh": [
+        8,
+        12
+       ],
+       "pause_sekunden": [
+        180,
+        180
+       ],
+       "saetze": {
+        "6": 3,
+        "7": 3,
+        "8": 4,
+        "9": 4,
+        "10": 2
+       },
+       "je_seite": false,
+       "braucht_ablagen": true,
+       "hinweis": "So tief, wie es mit geradem Rücken geht. Fehlt Beweglichkeit, Fersen auf zwei kleine Scheiben stellen."
+      },
+      {
+       "id": "wadenheben",
+       "name": "Wadenheben auf einer Stufe",
+       "muskel": "Waden",
+       "geraet": "ohne_oder_zusatzgewicht",
+       "wdh": [
+        20,
+        30
+       ],
+       "pause_sekunden": [
+        60,
+        60
+       ],
+       "saetze": {
+        "6": 3,
+        "7": 3,
+        "8": 4,
+        "9": 4,
+        "10": 2
+       },
+       "je_seite": false,
+       "braucht_ablagen": false,
+       "hinweis": ""
+      },
+      {
+       "id": "crunches",
+       "name": "Crunches mit Gewicht",
+       "muskel": "Bauch",
+       "geraet": "ohne_oder_zusatzgewicht",
+       "wdh": [
+        10,
+        20
+       ],
+       "pause_sekunden": [
+        60,
+        60
+       ],
+       "saetze": {
+        "6": 2,
+        "7": 3,
+        "8": 3,
+        "9": 4,
+        "10": 1
+       },
+       "je_seite": false,
+       "braucht_ablagen": false,
+       "hinweis": ""
+      },
+      {
+       "id": "seitheben",
+       "name": "Seitheben",
+       "muskel": "Seitliche Schulter",
+       "geraet": "kurzhantel",
+       "wdh": [
+        20,
+        30
+       ],
+       "pause_sekunden": [
+        30,
+        30
+       ],
+       "saetze": {
+        "6": 2,
+        "7": 3,
+        "8": 3,
+        "9": 4,
+        "10": 1
+       },
+       "je_seite": false,
+       "braucht_ablagen": false,
+       "hinweis": ""
+      }
+     ]
+    }
+   ]
+  }
+ ],
+ "richtwerte_wochensaetze": {
+  "Brust": {
+   "minimum": 6,
+   "maximum_bei_2_einheiten": 20
+  },
+  "Rücken": {
+   "minimum": 10,
+   "maximum_bei_2_einheiten": 20
+  },
+  "Vorderer Oberschenkel": {
+   "minimum": 8,
+   "maximum_bei_2_einheiten": 18
+  },
+  "Hinterer Oberschenkel": {
+   "minimum": 4,
+   "maximum_bei_2_einheiten": 12
+  },
+  "Seitliche Schulter": {
+   "minimum": 8,
+   "maximum_bei_2_einheiten": 25
+  },
+  "Bizeps": {
+   "minimum": 8,
+   "maximum_bei_2_einheiten": 20
+  },
+  "Trizeps": {
+   "minimum": 6,
+   "maximum_bei_2_einheiten": 16
+  }
+ },
+ "hinweis_richtwerte": "RP Strength, mittlere bis erfahrene Sportler. Durchschnittswerte. Für Waden, Bauch und hintere Schulter wurden keine Werte geprüft."
+}
