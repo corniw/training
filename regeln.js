@@ -406,6 +406,25 @@ export function wochenMittel(gewichte) {
   return [...m].sort((a, b) => (a[0] < b[0] ? -1 : 1)).map(([woche, w]) => ({ woche, kg: mittel(w), n: w.length }));
 }
 
+/** Gewichtspfad vom Start über alle Zieltermine desselben Startdatums. */
+export function gewichtSoll(ziele, heute) {
+  const gewichtsziele = ziele.filter((z) => z.art === 'gewicht').sort((a, b) => a.von.localeCompare(b.von));
+  if (!gewichtsziele.length) return { punkte: [], heute: null };
+  const von = gewichtsziele.filter((z) => z.von <= heute).at(-1)?.von ?? gewichtsziele[0].von;
+  const zieleAbStart = gewichtsziele.filter((z) => z.von === von)
+    .sort((a, b) => (a.geaendert ?? 0) - (b.geaendert ?? 0));
+  const termine = [...new Map(zieleAbStart.map((z) => [z.bis, z])).values()]
+    .sort((a, b) => a.bis.localeCompare(b.bis));
+  const punkte = [{ datum: von, kg: termine[0].start }, ...termine.map((z) => ({ datum: z.bis, kg: z.ziel }))];
+  const i = punkte.findIndex((p) => p.datum >= heute);
+  if (i < 0 || heute < von) return { punkte, heute: null };
+  if (punkte[i].datum === heute) return { punkte, heute: punkte[i].kg };
+  const a = punkte[i - 1], b = punkte[i];
+  const zeit = (tag) => Date.parse(`${tag}T12:00:00Z`);
+  const anteil = (zeit(heute) - zeit(a.datum)) / (zeit(b.datum) - zeit(a.datum));
+  return { punkte, heute: a.kg + (b.kg - a.kg) * anteil };
+}
+
 /** Veränderung pro Woche in kg und Prozent. null, solange zu wenig gemessen wurde. */
 export function gewichtsTrend(gewichte) {
   const w = wochenMittel(gewichte).filter((x) => x.n >= 3).slice(-2);

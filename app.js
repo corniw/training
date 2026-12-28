@@ -1,7 +1,7 @@
 import * as R from './regeln.js';
 import * as DB from './speicher.js';
 
-const VERSION = '1.4.1';
+const VERSION = '1.4.2';
 const STANDARD = { ablagen: false, stange: 20, scheiben: [], khSprung: 2, baender: [], ton: true, vibration: true, wach: true, design: 'dunkel', groesse: null, startgewicht: null, eiweiss: null, letzterExport: null };
 const TAG = 864e5;
 
@@ -316,12 +316,13 @@ function vTrainings() {
   ${f.length ? `<ul class="liste">${f.slice(0, ansicht.alle ? undefined : 20).map((t) => `<li><span>${esc(t.einheitName)}<br><small class="leise">${esc(datum(t.start))} · Woche ${t.woche}</small></span><button data-a="ansehen" data-v="${esc(t.id)}" aria-label="${esc(t.einheitName)}, ${esc(datum(t.start))} öffnen">Öffnen</button></li>`).join('')}</ul>${f.length > 20 && !ansicht.alle ? '<button data-a="alle">Alle zeigen</button>' : ''}` : '<p class="leise">Nach dem ersten Training siehst du es hier.</p>'}`;
 }
 
-function diagramm(linie, punkte = [], einheit = 'kg') {
-  const alle = [...linie, ...punkte]; const B = 380, H = 220, L = 42, Rr = 14, O = 14, U = 30;
+function diagramm(linie, punkte = [], einheit = 'kg', soll = []) {
+  const alle = [...linie, ...punkte, ...soll]; const B = 380, H = 220, L = 42, Rr = 14, O = 14, U = 30;
   const xs = alle.map((p) => p.x), ys = alle.map((p) => p.y); let x0 = Math.min(...xs), x1 = Math.max(...xs), y0 = Math.min(...ys), y1 = Math.max(...ys);
   if (x0 === x1) { x0 -= TAG; x1 += TAG; } const rand = Math.max((y1 - y0) * 0.12, y1 * 0.01, 0.5); y0 -= rand; y1 += rand;
   const X = (x) => L + (x - x0) / (x1 - x0) * (B - L - Rr), Y = (y) => H - U - (y - y0) / (y1 - y0) * (H - O - U);
-  return `<svg class="diagramm" viewBox="0 0 ${B} ${H}" role="img" aria-label="Verlauf von ${z(linie[0]?.y, 1)} bis ${z(linie.at(-1)?.y, 1)} ${einheit}">${[0, 1, 2, 3].map((i) => { const y = y0 + (y1 - y0) * i / 3; return `<line class="gitter" x1="${L}" x2="${B - Rr}" y1="${Y(y)}" y2="${Y(y)}"/><text x="${L - 6}" y="${Y(y) + 4}" text-anchor="end">${z(y, 1)}</text>`; }).join('')}<text x="${L}" y="${H - 8}">${esc(datum(Math.min(...xs), { day: 'numeric', month: 'short' }))}</text><text x="${B - Rr}" y="${H - 8}" text-anchor="end">${esc(datum(Math.max(...xs), { day: 'numeric', month: 'short' }))}</text>${punkte.map((p) => `<circle class="tag" cx="${X(p.x)}" cy="${Y(p.y)}" r="3"/>`).join('')}<polyline class="linie" points="${linie.map((p) => `${X(p.x)},${Y(p.y)}`).join(' ')}"/>${linie.map((p) => `<circle class="punkt" cx="${X(p.x)}" cy="${Y(p.y)}" r="4.5"><title>${esc(datum(p.x))}: ${z(p.y, 1)} ${einheit}</title></circle>`).join('')}</svg>`;
+  const beschreibung = soll.length ? 'Gewichtsverlauf mit Ist-Werten und geplantem Soll-Gewicht' : `Verlauf von ${z(linie[0]?.y, 1)} bis ${z(linie.at(-1)?.y, 1)} ${einheit}`;
+  return `<svg class="diagramm" viewBox="0 0 ${B} ${H}" role="img" aria-label="${beschreibung}">${[0, 1, 2, 3].map((i) => { const y = y0 + (y1 - y0) * i / 3; return `<line class="gitter" x1="${L}" x2="${B - Rr}" y1="${Y(y)}" y2="${Y(y)}"/><text x="${L - 6}" y="${Y(y) + 4}" text-anchor="end">${z(y, 1)}</text>`; }).join('')}<text x="${L}" y="${H - 8}">${esc(datum(Math.min(...xs), { day: 'numeric', month: 'short' }))}</text><text x="${B - Rr}" y="${H - 8}" text-anchor="end">${esc(datum(Math.max(...xs), { day: 'numeric', month: 'short' }))}</text>${soll.length ? `<polyline class="soll-linie" points="${soll.map((p) => `${X(p.x)},${Y(p.y)}`).join(' ')}"/>${soll.map((p) => `<circle class="soll-punkt" cx="${X(p.x)}" cy="${Y(p.y)}" r="3"><title>${esc(datum(p.x))}: Soll ${z(p.y, 1)} kg</title></circle>`).join('')}` : ''}${punkte.map((p) => `<circle class="tag" cx="${X(p.x)}" cy="${Y(p.y)}" r="3"/>`).join('')}<polyline class="linie" points="${linie.map((p) => `${X(p.x)},${Y(p.y)}`).join(' ')}"/>${linie.map((p) => `<circle class="punkt" cx="${X(p.x)}" cy="${Y(p.y)}" r="4.5"><title>${esc(datum(p.x))}: ${z(p.y, 1)} ${einheit}</title></circle>`).join('')}</svg>`;
 }
 function vKraft() {
   const f = fertige().reverse(); const namen = new Map(); f.forEach((t) => t.uebungen.forEach((u) => { if (R.arbeitssaetze(u).length) namen.set(u.id, u.name); }));
@@ -354,10 +355,22 @@ function vSaetze() {
   <p class="klein leise">Min. und Max. sind Richtwerte von RP Strength für mittlere bis erfahrene Sportler. In Block 1 und in Erholungswochen liegst du absichtlich darunter.</p>`;
 }
 function vGewicht() {
-  const g = [...S.gewichte].sort((a, b) => (a.datum < b.datum ? 1 : -1)); const heuteTag = R.isoTag(new Date()); const mittag = (d) => +new Date(`${d}T12:00:00`); const tr = R.gewichtsTrend(g); const abnehmen = S.programm.runde > 0; let deutung = '';
-  if (tr) { const a = Math.abs(tr.prozent); deutung = abnehmen ? (tr.prozent > -0.5 ? 'Ziel sind 0,5 bis 1 % Abnahme pro Woche. Iss etwas weniger oder beweg dich mehr.' : tr.prozent < -1.0001 ? 'Das ist schneller als geplant. Iss etwas mehr.' : 'Das liegt im Zielbereich.') : (a < 0.5 ? 'Du hältst dein Gewicht, genau wie geplant.' : 'In Block 1 willst du dein Gewicht halten.'); }
+  const g = [...S.gewichte].sort((a, b) => b.datum.localeCompare(a.datum));
+  const heuteTag = R.isoTag(new Date());
+  const mittag = (d) => +new Date(`${d}T12:00:00`);
+  const tr = R.gewichtsTrend(g);
+  const mittel = R.wochenMittel(g);
+  const ist = mittel.map((w) => ({ x: Math.min(mittag(w.woche) + 3 * TAG, mittag(heuteTag)), y: w.kg }));
+  const soll = R.gewichtSoll(S.ziele, heuteTag);
+  const sollLinie = soll.punkte.map((p) => ({ x: mittag(p.datum), y: p.kg }));
+  const stand = mittel.at(-1);
   return `<div class="gewicht-form"><label class="feld"><span>Datum</span><input type="date" id="gd" value="${heuteTag}" max="${heuteTag}"></label><label class="feld"><span>Gewicht in kg</span><input id="gk" inputmode="decimal" autocomplete="off"></label><button class="haupt" data-a="gewicht">Gewicht speichern</button></div>
-  ${g.length ? `<h2>Wochenmittel</h2>${diagramm(R.wochenMittel(g).map((w) => ({ x: mittag(w.woche) + 3 * TAG, y: w.kg })), g.map((x) => ({ x: mittag(x.datum), y: x.kg })))}<p>${tr ? `<b>${tr.kg > 0 ? '+' : ''}${z(tr.kg, 1)} kg pro Woche</b> (${z(tr.prozent, 1)} %). ${deutung}` : 'Für einen Trend braucht es zwei Wochen mit je mindestens drei Messungen.'}</p><ul class="liste">${g.slice(0, 40).map((x) => `<li><span>${esc(datum(mittag(x.datum)))}</span><span class="rechts">${z(x.kg, 1)} kg</span><button class="gefahr" data-a="gweg" data-v="${esc(x.datum)}" aria-label="Eintrag vom ${esc(datum(mittag(x.datum)))} löschen">Löschen</button></li>`).join('')}</ul>` : '<p class="leise">Wieg dich morgens. Aus mehreren Messungen wird ein Wochenmittel.</p>'}`;
+  ${g.length || sollLinie.length ? `<h2>Gewichtstrend</h2>
+  ${sollLinie.length ? `<div class="gewicht-legende klein"><span><i></i>Ist · Wochenmittel</span><span><i class="soll"></i>Soll · aus deinen Zielen</span></div>` : ''}
+  ${diagramm(ist, g.map((x) => ({ x: mittag(x.datum), y: x.kg })), 'kg', sollLinie)}
+  ${stand || soll.heute != null ? `<p>${stand ? `Letztes Wochenmittel <b>${z(stand.kg, 1)} kg</b>` : ''}${stand && soll.heute != null ? ' · ' : ''}${soll.heute != null ? `Soll heute <b>${z(soll.heute, 1)} kg</b>` : ''}</p>` : ''}
+  <p class="klein leise">${tr ? `Trend <b>${tr.kg > 0 ? '+' : ''}${z(tr.kg, 1)} kg pro Woche</b> (${z(tr.prozent, 1)} %)` : 'Für einen Trend braucht es zwei Wochen mit je mindestens drei Messungen.'}</p>` : '<p class="leise">Wieg dich morgens. Aus mehreren Messungen wird ein Wochenmittel.</p>'}
+  ${g.length ? `<ul class="liste">${g.slice(0, 40).map((x) => `<li><span>${esc(datum(mittag(x.datum)))}</span><span class="rechts">${z(x.kg, 1)} kg</span><button class="gefahr" data-a="gweg" data-v="${esc(x.datum)}" aria-label="Eintrag vom ${esc(datum(mittag(x.datum)))} löschen">Löschen</button></li>`).join('')}</ul>` : ''}`;
 }
 
 // ---------- Fortschrittsfotos ----------

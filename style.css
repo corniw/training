@@ -150,6 +150,12 @@ th { color: var(--leise); }
 .diagramm text { fill: var(--leise); font-size: 12px; }
 .diagramm .gitter { stroke: var(--linie); stroke-width: 1; }
 .diagramm .linie { fill: none; stroke: var(--akzent-text); stroke-width: 2.5; stroke-linejoin: round; }
+.diagramm .soll-linie { fill: none; stroke: var(--leise); stroke-width: 2; stroke-dasharray: 6 4; }
+.diagramm .soll-punkt { fill: var(--bg); stroke: var(--leise); stroke-width: 2; }
+.gewicht-legende { display: flex; flex-wrap: wrap; gap: .35rem 1rem; color: var(--leise); }
+.gewicht-legende span { display: inline-flex; align-items: center; gap: .4rem; }
+.gewicht-legende i { width: 1.35rem; border-top: 2px solid var(--akzent-text); }
+.gewicht-legende .soll { border-top: 2px dashed var(--leise); }
 .diagramm .punkt { fill: var(--akzent-text); }
 .diagramm .tag { fill: var(--leise); opacity: .7; }
 .scheibenliste { display: grid; grid-template-columns: repeat(auto-fill, minmax(7rem, 1fr)); gap: .6rem; }
