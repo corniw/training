@@ -1,7 +1,7 @@
 import * as R from './regeln.js';
 import * as DB from './speicher.js';
 
-const VERSION = '1.4.3';
+const VERSION = '1.4.4';
 const STANDARD = { ablagen: false, stange: 20, scheiben: [], khSprung: 2, baender: [], ton: true, vibration: true, wach: true, design: 'dunkel', groesse: null, startgewicht: null, eiweiss: null, letzterExport: null };
 const TAG = 864e5;
 
@@ -78,6 +78,7 @@ function heute() {
   ${heuteFertig ? '<p class="leise">Du hast heute schon trainiert. Das ist die nächste Einheit.</p>' : ''}
   <div class="zahlen"><div><b>${bereich(res)}</b><span>Reserve</span></div><div><b>${saetze}</b><span>Sätze</span></div><div><b>${dauer(id)}</b><span>Minuten etwa</span></div></div>
   <button class="haupt" data-a="start" data-v="${id}">Training starten</button>
+  ${ernaehrungKurz()}
   <ul class="liste">${e.uebungen.map((u) => `<li><span>${esc(u.name)}</span><span class="rechts">${v[u.id].soll} × ${bereich(u.wdh)}</span></li>`).join('')}</ul>
   <h2>Diese Woche</h2>
   <div class="woche">${plan.einheiten_reihenfolge.map((x) => { const da = p.erledigt.includes(x); return `<button data-a="einheit" data-v="${x}" aria-pressed="${x === id}" ${da ? 'disabled' : ''}>${esc(einheitPlan(x).name)}<small>${da ? 'erledigt' : x === R.naechsteEinheit(plan, p) ? 'als Nächstes' : 'offen'}</small></button>`; }).join('')}</div>
@@ -87,7 +88,6 @@ function heute() {
 function hinweise() {
   const p = S.programm; const f = fertige(); let h = '';
   const box = (t, k = '') => `<div class="hinweis">${t}${k}</div>`;
-  if (!f.length) h += box(`<p><b>Vor dem ersten Eintrag</b></p><p>${installiert() ? '' : 'Leg die App zuerst auf den Startbildschirm und öffne sie von dort. '}Trag dann unter Einstellungen deine Ausstattung ein, damit die Gewichtsvorschläge passen.</p>`, '<button data-a="tab" data-v="einst">Zu den Einstellungen</button>');
   if (p.frageVariante) h += box(`<p><b>${blockName(p)} beginnt</b></p><p>Er wiederholt Block 2. Hast du die härteste Woche zuletzt gut verkraftet, startest du mit mehr Sätzen. Sonst beginnst du wie beim letzten Mal.</p>`, '<div class="reihe"><button data-a="variante" data-v="spaet">Mit mehr Sätzen</button><button data-a="variante" data-v="normal">Wie Block 2</button></div>');
   if (f[0] && Date.now() - f[0].start > 14 * TAG && p.letzteAntwortPause !== f[0].id) h += box(`<p><b>${Math.floor((Date.now() - f[0].start) / TAG)} Tage Pause</b></p><p>Wie möchtest du weitermachen?</p>`, '<div class="reihe"><button data-a="pause" data-v="weiter">Einfach weiter</button><button data-a="pause" data-v="woche">Woche neu beginnen</button><button data-a="pause" data-v="block">Block neu beginnen</button></div>');
   const schwach = R.schwacheMuskeln(S.trainings, p.wid);
@@ -96,7 +96,6 @@ function hinweise() {
   if (f[0] && Date.now() - seit > 14 * TAG && f[0].start > (einst().letzterExport ?? 0)) h += box('<p><b>Sicherung fällig</b></p><p>Deine Einträge liegen nur auf diesem Gerät. Speichere eine Sicherung.</p>', '<button data-a="export">Jetzt sichern</button>');
   return h;
 }
-const installiert = () => matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
 
 // ---------- Start ----------
 
@@ -475,13 +474,23 @@ function ernaehrungsGewicht(p) {
   return fertig.at(-1)?.kg ?? p.gewicht;
 }
 
+function ernaehrungTageswerte(p) {
+  const kg = ernaehrungsGewicht(p);
+  const werte = R.ernaehrungsZiele(p, kg);
+  return { kg, kcal: p.kcal ?? werte.kcal, eiweiss: p.eiweiss ?? werte.eiweiss };
+}
+
+function ernaehrungKurz() {
+  const p = einst().ernaehrung;
+  if (!p) return '<button class="text" data-a="ernaehrungOeffnen">Ernährung einrichten</button>';
+  const { kcal, eiweiss } = ernaehrungTageswerte(p);
+  return `<button class="text" data-a="ernaehrungOeffnen">Ernährung · ${z(kcal, 0)} kcal · ${z(eiweiss, 0)} g Eiweiß pro Tag</button>`;
+}
+
 function ernaehrungAnsicht() {
   const p = einst().ernaehrung;
   if (!p) return '<h3>Ernährung</h3><p>Berechne einen Startwert für Kalorien und Eiweiß. Deine Angaben bleiben auf diesem Gerät.</p><button class="haupt" data-a="ernaehrungEdit">Ernährung einrichten</button>';
-  const kg = ernaehrungsGewicht(p);
-  const berechnet = R.ernaehrungsZiele(p, kg);
-  const kcal = p.kcal ?? berechnet.kcal;
-  const eiweiss = p.eiweiss ?? berechnet.eiweiss;
+  const { kg, kcal, eiweiss } = ernaehrungTageswerte(p);
   const trend = R.kalorienAnpassung(p, S.gewichte, kcal);
   return `<h3>Ernährung</h3><p><b>${z(kcal, 0)} kcal</b> und <b>${z(eiweiss, 0)} g Eiweiß</b> pro Tag</p>
     <p class="klein leise">Berechnungsgewicht ${z(kg, 1)} kg · Angestrebte Abnahme ${z(p.kgProWoche)} kg pro Woche. Eigene Zielwerte haben Vorrang.</p>
@@ -903,6 +912,10 @@ const aktionen = {
   fotoExport() {
     const foto = fotos.find((x) => x.id === ansicht.foto);
     if (foto) return teile(`training-foto-${foto.tag}.jpg`, foto.blob, 'image/jpeg');
+  },
+  ernaehrungOeffnen() {
+    ansicht = { tab: 'verlauf', sub: 'ziele', zielMonate: 'ernaehrung' };
+    zeige(true);
   },
   zielMonate(v) { ansicht.zielMonate = v; zeige(); },
   zielNeu, zielTest, zielWeg, ernaehrungEdit, ernaehrungUebernehmen,
