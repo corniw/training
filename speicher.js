@@ -39,7 +39,8 @@ export function allesLesen() {
     const p = t.objectStore('zustand').get('programm');
     const e = t.objectStore('zustand').get('einstellungen');
     const aenderungen = t.objectStore('zustand').get('planAenderungen');
-    t.oncomplete = () => ok({ planAenderungen: aenderungen.result || [], trainings: a.result, gewichte: b.result, programm: p.result, einstellungen: e.result });
+    const ziele = t.objectStore('zustand').get('ziele');
+    t.oncomplete = () => ok({ ziele: ziele.result || [], planAenderungen: aenderungen.result || [], trainings: a.result, gewichte: b.result, programm: p.result, einstellungen: e.result });
     t.onerror = () => nein(t.error);
   });
 }
@@ -66,11 +67,26 @@ export async function planEinheitSpeichern(aenderung) {
   return neu;
 }
 
+export async function zielAendern(id, ziel) {
+  let ziele;
+  await schreiben((t) => {
+    const laden = t.objectStore('zustand');
+    const lesen = laden.get('ziele');
+    lesen.onsuccess = () => {
+      ziele = (lesen.result || []).filter((x) => x.id !== id);
+      if (ziel) ziele.push(ziel);
+      laden.put(ziele, 'ziele');
+    };
+  });
+  return ziele;
+}
+
 /** Ersetzt alles in einem Schritt. Geht etwas schief, bleibt der alte Stand erhalten. */
 export const allesErsetzen = (d) => schreiben((t) => {
   for (const l of LAEDEN) t.objectStore(l).clear();
   for (const x of d.trainings) t.objectStore('trainings').put(x);
   for (const x of d.gewichte) t.objectStore('gewichte').put(x);
+  if (d.ziele?.length) t.objectStore('zustand').put(d.ziele, 'ziele');
   if (d.planAenderungen?.length) t.objectStore('zustand').put(d.planAenderungen, 'planAenderungen');
   if (d.programm) t.objectStore('zustand').put(d.programm, 'programm');
   if (d.einstellungen) t.objectStore('zustand').put(d.einstellungen, 'einstellungen');

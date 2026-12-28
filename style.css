@@ -123,3 +123,6 @@ th { color: var(--leise); }
 .band { display: grid; grid-template-columns: 1fr 48px 48px 48px; gap: .4rem; margin: .4rem 0; }
 .band button { padding: 0; }
 @media (max-width: 374px) { .stufe { grid-template-columns: 4.8rem 54px 1fr 54px; } h1 { font-size: 1.75rem; } }
+
+.ziel-karte { width: 100%; }
+.ziel-karte progress { width: 100%; accent-color: var(--akzent); }

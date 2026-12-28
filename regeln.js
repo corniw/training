@@ -417,8 +417,68 @@ export function gewichtsTrend(gewichte) {
 
 // ---------- Daten prüfen und zusammenführen ----------
 
-export const FORMAT = 2;
-const MIGRATIONEN = { 1: (d) => ({ ...d, format: 2, planAenderungen: [] }) };
+export const FORMAT = 3;
+const MIGRATIONEN = {
+  1: (d) => ({ ...d, format: 2, planAenderungen: [] }),
+  2: (d) => ({ ...d, format: 3, ziele: [] }),
+};
+
+export const ZIEL_ARTEN = {
+  gewicht: 'Körpergewicht',
+  trainings: 'Abgeschlossene Trainings',
+  klimmzuege: 'Klimmzüge ohne Band und Zusatzgewicht',
+  liegestuetze: 'Liegestütze',
+};
+
+const zielDatum = (tag) => {
+  if (typeof tag !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(tag)) return false;
+  const d = new Date(`${tag}T12:00:00`);
+  return Number.isFinite(+d) && isoTag(d) === tag;
+};
+
+export function pruefeZiel(ziel) {
+  if (!ziel || !text(ziel.id, 80) || !ziel.id || ![3, 6].includes(ziel.monate)
+    || !Object.hasOwn(ZIEL_ARTEN, ziel.art) || !zielDatum(ziel.von) || !zielDatum(ziel.bis) || ziel.bis <= ziel.von) return false;
+  const gewicht = ziel.art === 'gewicht';
+  const wert = (x) => gewicht ? zahl(x, 20, 400) : Number.isInteger(x) && zahl(x, 0, 1000);
+  return wert(ziel.start) && wert(ziel.ziel) && (gewicht ? ziel.ziel !== ziel.start : ziel.ziel > ziel.start)
+    && (ziel.art !== 'trainings' || ziel.start === 0)
+    && Array.isArray(ziel.tests) && ziel.tests.every((t) => t && zielDatum(t.tag) && wert(t.wert));
+}
+
+export function zielTermin(von, monate) {
+  const d = new Date(`${von}T12:00:00`);
+  const tag = d.getDate();
+  d.setDate(1);
+  d.setMonth(d.getMonth() + monate);
+  d.setDate(Math.min(tag, new Date(d.getFullYear(), d.getMonth() + 1, 0).getDate()));
+  return isoTag(d);
+}
+
+export function zielFortschritt(ziel, trainings, gewichte, heute = isoTag(new Date())) {
+  const imZeitraum = (tag) => tag >= ziel.von && tag <= ziel.bis && tag <= heute;
+  let stand;
+  if (ziel.art === 'gewicht') {
+    stand = wochenMittel(gewichte.filter((g) => imZeitraum(g.datum))).filter((w) => w.n >= 3).at(-1)?.kg ?? null;
+  } else {
+    const fertig = trainings.filter((t) => t.status === 'fertig' && imZeitraum(isoTag(new Date(t.ende ?? t.start))));
+    if (ziel.art === 'trainings') {
+      stand = fertig.length;
+    } else {
+      const tests = ziel.tests.filter((t) => imZeitraum(t.tag)).map((t) => t.wert);
+      if (ziel.art === 'klimmzuege') {
+        for (const t of fertig) for (const u of t.uebungen) {
+          if (u.geraet !== 'klimmzug') continue;
+          for (const s of arbeitssaetze(u)) if (!s.band && !s.kg) tests.push(s.wdh);
+        }
+      }
+      stand = tests.length ? Math.max(...tests) : null;
+    }
+  }
+  const anteil = stand == null ? 0 : (stand - ziel.start) / (ziel.ziel - ziel.start);
+  return { stand, prozent: Math.floor(Math.max(0, Math.min(1, anteil)) * 100), erreicht: anteil >= 1 };
+}
+
 
 export const PLAN_GERAETE = {
   langhantel: 'Langhantel', kurzhantel: 'Kurzhantel', klimmzug: 'Klimmzug mit Bandoption',
@@ -478,6 +538,9 @@ export function pruefeImport(roh, originalPlan) {
   const d = migrieren(roh);
   if (!Array.isArray(d.trainings) || !Array.isArray(d.gewichte)) nein('Die Sicherung ist unvollständig.');
   if (!pruefePlanAenderungen(d.planAenderungen, originalPlan)) nein('Der angepasste Plan in der Sicherung ist beschädigt. Es wurde nichts geändert.');
+  if (!Array.isArray(d.ziele) || !d.ziele.every(pruefeZiel) || new Set(d.ziele.map((z) => z.id)).size !== d.ziele.length) {
+    nein('Die Ziele in der Sicherung sind beschädigt. Es wurde nichts geändert.');
+  }
   const ids = new Set();
   for (const t of d.trainings) {
     const ok = t && text(t.id, 80) && !ids.has(t.id) && zahl(t.start, 0, 9e15) && (t.ende == null || zahl(t.ende, 0, 9e15)) && text(t.einheit, 40) && text(t.einheitName, 80)
@@ -517,7 +580,7 @@ export function zusammenfuehren(hier, neu) {
   for (const b of neu.einstellungen.baender) if (!baender.some((x) => x.id === b.id)) baender.push(b);
   const planAenderungen = new Map((neu.planAenderungen || []).map((x) => [`${x.block}:${x.einheit}`, x]));
   for (const x of hier.planAenderungen || []) planAenderungen.set(`${x.block}:${x.einheit}`, x);
-  return { trainings, planAenderungen: [...planAenderungen.values()], gewichte: misch(hier.gewichte, neu.gewichte, 'datum'), programm: neuer.programm, einstellungen: hier.trainings.length ? { ...hier.einstellungen, baender } : { ...hier.einstellungen, ...neu.einstellungen } };
+  return { trainings, ziele: misch(hier.ziele || [], neu.ziele || [], 'id'), planAenderungen: [...planAenderungen.values()], gewichte: misch(hier.gewichte, neu.gewichte, 'datum'), programm: neuer.programm, einstellungen: hier.trainings.length ? { ...hier.einstellungen, baender } : { ...hier.einstellungen, ...neu.einstellungen } };
 }
 
 export function csv(trainings, baender) {

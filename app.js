@@ -1,7 +1,7 @@
 import * as R from './regeln.js';
 import * as DB from './speicher.js';
 
-const VERSION = '1.1.0';
+const VERSION = '1.2.0';
 const STANDARD = { ablagen: false, stange: 20, scheiben: [], khSprung: 2, baender: [], ton: true, vibration: true, wach: true, design: 'dunkel', groesse: null, startgewicht: null, eiweiss: null, letzterExport: null };
 const TAG = 864e5;
 
@@ -303,7 +303,7 @@ async function verwerfen(ohneFrage) {
 
 function verlauf() {
   const s = ansicht.sub || 'trainings';
-  return `<h1>Verlauf</h1>${waehler('sub', 'Ansicht', s, [['trainings', 'Trainings'], ['kraft', 'Kraft'], ['saetze', 'Sätze'], ['gewicht', 'Gewicht']])}${{ trainings: vTrainings, kraft: vKraft, saetze: vSaetze, gewicht: vGewicht }[s]()}`;
+  return `<h1>Verlauf</h1>${waehler('sub', 'Ansicht', s, [['trainings', 'Trainings'], ['kraft', 'Kraft'], ['saetze', 'Sätze'], ['gewicht', 'Gewicht'], ['ziele', 'Ziele']])}${{ trainings: vTrainings, kraft: vKraft, saetze: vSaetze, gewicht: vGewicht, ziele: vZiele }[s]()}`;
 }
 function vTrainings() {
   const m = ansicht.monat ? new Date(`${ansicht.monat}-01T12:00:00`) : new Date(new Date().getFullYear(), new Date().getMonth(), 1, 12);
@@ -356,6 +356,132 @@ function vGewicht() {
   if (tr) { const a = Math.abs(tr.prozent); deutung = abnehmen ? (tr.prozent > -0.5 ? 'Ziel sind 0,5 bis 1 % Abnahme pro Woche. Iss etwas weniger oder beweg dich mehr.' : tr.prozent < -1.0001 ? 'Das ist schneller als geplant. Iss etwas mehr.' : 'Das liegt im Zielbereich.') : (a < 0.5 ? 'Du hältst dein Gewicht, genau wie geplant.' : 'In Block 1 willst du dein Gewicht halten.'); }
   return `<div class="reihe"><label class="feld"><span>Datum</span><input type="date" id="gd" value="${heuteTag}" max="${heuteTag}"></label><label class="feld"><span>Gewicht in kg</span><input id="gk" inputmode="decimal" autocomplete="off"></label></div><button class="haupt" data-a="gewicht">Eintragen</button>
   ${g.length ? `<h2>Wochenmittel</h2>${diagramm(R.wochenMittel(g).map((w) => ({ x: mittag(w.woche) + 3 * TAG, y: w.kg })), g.map((x) => ({ x: mittag(x.datum), y: x.kg })))}<p>${tr ? `<b>${tr.kg > 0 ? '+' : ''}${z(tr.kg, 1)} kg pro Woche</b> (${z(tr.prozent, 1)} %). ${deutung}` : 'Für einen Trend braucht es zwei Wochen mit je mindestens drei Messungen.'}</p><ul class="liste">${g.slice(0, 40).map((x) => `<li><span>${esc(datum(mittag(x.datum)))}</span><span class="rechts">${z(x.kg, 1)} kg</span><button class="gefahr" data-a="gweg" data-v="${esc(x.datum)}" aria-label="Eintrag vom ${esc(datum(mittag(x.datum)))} löschen">Löschen</button></li>`).join('')}</ul>` : '<p class="leise">Wieg dich morgens. Aus mehreren Messungen wird ein Wochenmittel.</p>'}`;
+}
+
+// ---------- Ziele ----------
+
+function vZiele() {
+  const monate = ansicht.zielMonate || '3';
+  const liste = S.ziele.filter((x) => String(x.monate) === monate).sort((a, b) => a.bis.localeCompare(b.bis));
+  return `<h2>Ziele</h2>${waehler('zielMonate', 'Zeitraum', monate, [['3', '3 Monate'], ['6', '6 Monate']])}
+  ${liste.length ? `<ul class="liste block">${liste.map(zielKarte).join('')}</ul>` : '<p class="leise">Für diesen Zeitraum hast du noch kein Ziel.</p>'}
+  <button class="haupt" data-a="zielNeu">Ziel hinzufügen</button>`;
+}
+
+function zielKarte(ziel) {
+  const heute = R.isoTag(new Date());
+  const f = R.zielFortschritt(ziel, S.trainings, S.gewichte, heute);
+  const name = R.ZIEL_ARTEN[ziel.art];
+  const id = esc(ziel.id);
+  const tag = (x) => datum(`${x}T12:00:00`, { day: 'numeric', month: 'short', year: 'numeric' });
+  const wert = (x) => x == null ? '–' : `${z(x, 1)}${ziel.art === 'gewicht' ? ' kg' : ''}`;
+  const wiederholungen = ['klimmzuege', 'liegestuetze'].includes(ziel.art);
+  const standInfo = {
+    gewicht: 'Letztes Wochenmittel mit mindestens drei Messungen im Zielzeitraum.',
+    trainings: 'Abgeschlossene Trainings im Zielzeitraum.',
+    klimmzuege: 'Bester Satz ohne Band und Zusatzgewicht oder eingetragener Test.',
+    liegestuetze: 'Bester eingetragener Test im Zielzeitraum.',
+  }[ziel.art];
+  return `<li><div class="ziel-karte"><b>${name}</b>
+    <p class="klein leise">${tag(ziel.von)} – ${tag(ziel.bis)}${f.erreicht ? ' · Ziel erreicht' : heute > ziel.bis ? ' · Zeitraum beendet' : ''}</p>
+    <p>Start <b>${wert(ziel.start)}</b> · Stand <b>${wert(f.stand)}</b> · Ziel <b>${wert(ziel.ziel)}</b></p>
+    ${f.stand == null ? '<p class="klein leise">Noch kein Messwert für dieses Ziel.</p>' : `<progress value="${f.prozent}" max="100" aria-label="Fortschritt: ${name}">${f.prozent} %</progress>`}
+    <p class="klein leise">${standInfo}</p>
+    <div class="reihe">${wiederholungen ? `<button data-a="zielTest" data-v="${id}">Test eintragen</button>` : ''}
+      <button data-a="zielEdit" data-v="${id}">Bearbeiten</button>
+      <button class="gefahr" data-a="zielWeg" data-v="${id}">Entfernen</button></div>
+  </div></li>`;
+}
+
+let zielSpeichert = false;
+async function zielSpeichern(ziel, id = ziel.id) {
+  if (zielSpeichert) return;
+  zielSpeichert = true;
+  try {
+    await sicher(DB.zielAendern(id, ziel).then((ziele) => { S.ziele = ziele; }));
+    zeige();
+  } finally { zielSpeichert = false; }
+}
+
+const zielFinden = (id) => S.ziele.find((x) => x.id === id);
+const zielFeld = (id, label, value, attrs = '') => `<label class="feld"><span>${label}</span><input id="${id}" value="${esc(value)}" ${attrs}></label>`;
+
+async function zielNeu() {
+  if (zielSpeichert) return;
+  const monate = Number(ansicht.zielMonate || 3);
+  const art = await frage('Was möchtest du erreichen?', '', [
+    ...Object.entries(R.ZIEL_ARTEN).map(([id, name]) => [id, name]),
+    ['abbruch', 'Abbrechen'],
+  ]);
+  if (!Object.hasOwn(R.ZIEL_ARTEN, art)) return;
+  const von = R.isoTag(new Date());
+  const letztesGewicht = [...S.gewichte].sort((a, b) => a.datum.localeCompare(b.datum)).at(-1)?.kg;
+  const start = art === 'trainings' ? 0 : art === 'gewicht' ? letztesGewicht ?? '' : '';
+  await zielForm({ id: neueId(), art, monate, von, bis: R.zielTermin(von, monate), start, ziel: '', tests: [] });
+}
+
+async function zielForm(eintrag) {
+  let ziel = { ...eintrag };
+  let fehler = '';
+  for (;;) {
+    const gewicht = ziel.art === 'gewicht';
+    const einheit = gewicht ? ' (kg)' : ziel.art === 'trainings' ? ' (Einheiten)' : ' (Wdh.)';
+    const input = gewicht ? 'inputmode="decimal"' : 'inputmode="numeric"';
+    const antwort = frage(R.ZIEL_ARTEN[ziel.art], `
+      ${fehler ? `<p role="alert">${fehler}</p>` : ''}
+      <p class="leise">${ziel.monate} Monate · Der vorgeschlagene Zieltermin ist änderbar.</p>
+      ${zielFeld('zielVon', 'Startdatum', ziel.von, 'type="date"')}
+      ${zielFeld('zielBis', 'Zieldatum', ziel.bis, 'type="date"')}
+      ${ziel.art === 'trainings' ? '' : zielFeld('zielStart', `Startwert${einheit}`, ziel.start, input)}
+      ${zielFeld('zielWert', `Zielwert${einheit}`, ziel.ziel, input)}
+    `, [['ja', 'Speichern', 'haupt'], ['nein', 'Abbrechen']]);
+    const vonFeld = $('#zielVon');
+    const bisFeld = $('#zielBis');
+    let empfohlen = vonFeld.value ? R.zielTermin(vonFeld.value, ziel.monate) : '';
+    vonFeld.addEventListener('change', () => {
+      if (!vonFeld.value) return;
+      const neu = R.zielTermin(vonFeld.value, ziel.monate);
+      if (!bisFeld.value || bisFeld.value === empfohlen) bisFeld.value = neu;
+      empfohlen = neu;
+    });
+    if (await antwort !== 'ja') return;
+    const start = ziel.art === 'trainings' ? 0 : leseZahl($('#zielStart').value);
+    const wert = leseZahl($('#zielWert').value);
+    ziel = { ...ziel, von: $('#zielVon').value, bis: $('#zielBis').value, start, ziel: wert, geaendert: Date.now() };
+    if (R.pruefeZiel(ziel)) return zielSpeichern(ziel);
+    fehler = 'Prüf deine Werte und Daten. Das Zieldatum muss nach dem Start liegen und der Zielwert muss sich vom Startwert unterscheiden.';
+  }
+}
+
+async function zielTest(id) {
+  const ziel = zielFinden(id);
+  if (!ziel || zielSpeichert) return;
+  const heute = R.isoTag(new Date());
+  if (heute < ziel.von) { melde('Der Zielzeitraum hat noch nicht begonnen.'); return; }
+  const max = heute < ziel.bis ? heute : ziel.bis;
+  let tag = max;
+  let wert = '';
+  let fehler = '';
+  for (;;) {
+    const wahl = await frage('Test eintragen', `
+      ${fehler ? `<p role="alert">${fehler}</p>` : ''}
+      <p>${R.ZIEL_ARTEN[ziel.art]}</p>
+      ${zielFeld('testTag', 'Datum', tag, `type="date" min="${esc(ziel.von)}" max="${esc(max)}"`)}
+      ${zielFeld('testWert', 'Saubere Wiederholungen am Stück', wert, 'inputmode="numeric"')}
+      <p class="klein leise">Ein neuer Test am selben Datum ersetzt den bisherigen.</p>
+    `, [['ja', 'Speichern', 'haupt'], ['nein', 'Abbrechen']]);
+    if (wahl !== 'ja') return;
+    tag = $('#testTag').value;
+    wert = leseZahl($('#testWert').value);
+    const neu = { ...ziel, tests: [...ziel.tests.filter((t) => t.tag !== tag), { tag, wert }], geaendert: Date.now() };
+    if (tag >= ziel.von && tag <= max && R.pruefeZiel(neu)) return zielSpeichern(neu);
+    fehler = 'Wähle ein Datum im Zielzeitraum und gib eine ganze Wiederholungszahl ein.';
+  }
+}
+
+async function zielWeg(id) {
+  if (!zielFinden(id) || zielSpeichert) return;
+  if (await frage('Ziel entfernen?', '<p>Das Ziel und die dazu eingetragenen Tests werden gelöscht.</p>', [['nein', 'Behalten', 'haupt'], ['ja', 'Entfernen', 'gefahr']]) === 'ja') await zielSpeichern(null, id);
 }
 
 // ---------- Plan ----------
@@ -488,7 +614,7 @@ async function teile(name, inhalt, typ) {
   const a = document.createElement('a'); a.href = URL.createObjectURL(datei); a.download = name; document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 6e4); return true;
 }
 async function exportieren() {
-  const jetzt = Date.now(); const d = { app: 'corniw-training', format: R.FORMAT, planAenderungen: S.planAenderungen, exportiert: new Date().toISOString(), trainings: S.trainings, gewichte: S.gewichte, programm: S.programm, einstellungen: { ...einst(), letzterExport: jetzt } };
+  const jetzt = Date.now(); const d = { app: 'corniw-training', format: R.FORMAT, ziele: S.ziele, planAenderungen: S.planAenderungen, exportiert: new Date().toISOString(), trainings: S.trainings, gewichte: S.gewichte, programm: S.programm, einstellungen: { ...einst(), letzterExport: jetzt } };
   if (await teile(`training-sicherung-${R.isoTag(new Date())}.json`, JSON.stringify(d), 'application/json')) { einst().letzterExport = jetzt; await speichereEinst(); melde('Sicherung erstellt'); zeige(); }
 }
 async function importieren(datei) {
@@ -497,7 +623,7 @@ async function importieren(datei) {
   const f = d.trainings.filter((t) => t.status === 'fertig').sort((a, b) => a.start - b.start);
   const w = await frage('Sicherung laden', `<p>${f.length} Trainings${f.length ? ` von ${esc(datum(f[0].start, { day: 'numeric', month: 'short', year: 'numeric' }))} bis ${esc(datum(f.at(-1).start, { day: 'numeric', month: 'short', year: 'numeric' }))}` : ''} und ${d.gewichte.length} Gewichtseinträge.</p><p>Auf diesem Gerät: ${fertige().length} Trainings und ${S.gewichte.length} Gewichtseinträge.</p>`, [['misch', 'Zusammenführen', 'haupt'], ['ersetz', 'Alles hier ersetzen', 'gefahr'], ['nein', 'Abbrechen']]);
   if (w !== 'misch' && w !== 'ersetz') return;
-  const neu = w === 'misch' ? R.zusammenfuehren(S, d) : { trainings: d.trainings, gewichte: d.gewichte, programm: d.programm, planAenderungen: d.planAenderungen, einstellungen: { ...STANDARD, ...d.einstellungen } };
+  const neu = w === 'misch' ? R.zusammenfuehren(S, d) : { trainings: d.trainings, gewichte: d.gewichte, programm: d.programm, ziele: d.ziele, planAenderungen: d.planAenderungen, einstellungen: { ...STANDARD, ...d.einstellungen } };
   if (await sicher(DB.allesErsetzen(neu))) { S = neu; plan = R.mitPlanAenderungen(originalPlan, S.planAenderungen); design(); melde('Sicherung geladen'); ansicht = { tab: 'heute' }; zeige(true); }
 }
 async function programmSetzen() {
@@ -574,6 +700,9 @@ const aktionen = {
   async loeschen() { if (await frage('Training löschen?', '<p>Das lässt sich nicht rückgängig machen. Deine aktuelle Woche bleibt, wie sie ist.</p>', [['nein', 'Behalten', 'haupt'], ['ja', 'Löschen', 'gefahr']]) !== 'ja') return; const id = ansicht.training; if (await sicher(DB.trainingLoeschen(id))) { S.trainings = S.trainings.filter((t) => t.id !== id); ansicht = { tab: 'verlauf' }; zeige(true); } },
   async gewicht() { const kg = leseZahl($('#gk').value); const d = $('#gd').value; if (!(kg >= 20 && kg <= 400) || !d) { melde('Trag Datum und ein Gewicht zwischen 20 und 400 kg ein.'); return; } const x = { datum: d, kg, geaendert: Date.now() }; if (await sicher(DB.gewichtSpeichern(x))) { S.gewichte = [...S.gewichte.filter((g) => g.datum !== d), x]; melde('Eingetragen'); zeige(); } },
   async gweg(v) { if (await frage('Eintrag löschen?', '', [['nein', 'Behalten', 'haupt'], ['ja', 'Löschen', 'gefahr']]) === 'ja' && await sicher(DB.gewichtLoeschen(v))) { S.gewichte = S.gewichte.filter((g) => g.datum !== v); zeige(); } },
+  zielMonate(v) { ansicht.zielMonate = v; zeige(); },
+  zielNeu, zielTest, zielWeg,
+  zielEdit(v) { const ziel = zielFinden(v); if (ziel && !zielSpeichert) return zielForm(ziel); },
   block(v) { ansicht.block = Number(v); zeige(); },
   planEinheit(v) { ansicht.block ??= S.programm.runde ? 2 : 1; ansicht.planEinheit = v; zeige(true); },
   planZurueck() { delete ansicht.planEinheit; zeige(true); },
@@ -587,9 +716,9 @@ const aktionen = {
   setzen: programmSetzen,
   async neustart() { if (laufend()) { melde('Beende zuerst das laufende Training.'); return; } if (await frage('Programm neu beginnen?', '<p>Du startest wieder in Woche 1. Dein Verlauf bleibt erhalten.</p>', [['nein', 'Abbrechen', 'haupt'], ['ja', 'Neu beginnen']]) !== 'ja') return; await speichereProg(R.programmSetzen(S.programm, 0, 1, [])); ansicht = { tab: 'heute' }; zeige(true); },
   async alles() {
-    if (await frage('Alles löschen?', '<p>Alle Trainings, Gewichte, Planänderungen und Einstellungen verschwinden von diesem Gerät. Speichere vorher eine Sicherung.</p>', [['nein', 'Abbrechen', 'haupt'], ['ja', 'Weiter', 'gefahr']]) !== 'ja') return;
+    if (await frage('Alles löschen?', '<p>Alle Trainings, Gewichte, Ziele, Planänderungen und Einstellungen verschwinden von diesem Gerät. Speichere vorher eine Sicherung.</p>', [['nein', 'Abbrechen', 'haupt'], ['ja', 'Weiter', 'gefahr']]) !== 'ja') return;
     if (await frage('Wirklich endgültig löschen?', '<p>Danach hilft nur noch eine Sicherung.</p>', [['nein', 'Abbrechen', 'haupt'], ['ja', 'Endgültig löschen', 'gefahr']]) !== 'ja') return;
-    const neu = { trainings: [], planAenderungen: [], gewichte: [], programm: R.neuesProgramm(), einstellungen: structuredClone(STANDARD) }; if (await sicher(DB.allesErsetzen(neu))) { S = neu; plan = R.mitPlanAenderungen(originalPlan, []); design(); ansicht = { tab: 'heute' }; zeige(true); }
+    const neu = { trainings: [], ziele: [], planAenderungen: [], gewichte: [], programm: R.neuesProgramm(), einstellungen: structuredClone(STANDARD) }; if (await sicher(DB.allesErsetzen(neu))) { S = neu; plan = R.mitPlanAenderungen(originalPlan, []); design(); ansicht = { tab: 'heute' }; zeige(true); }
   },
   async tzeit(v) { const t = laufend(); t.timer.bis += Number(v) * 1000; timerZeigen(); await speichereTraining(t); }, async tweg() { const t = laufend(); t.timer = null; timerZeigen(); await speichereTraining(t); },
   update() { updateWill = true; wartend?.postMessage('uebernehmen'); },
@@ -639,7 +768,7 @@ async function los() {
     [originalPlan] = await Promise.all([fetch('trainingsplan.json').then((r) => { if (!r.ok) throw new Error('Der Trainingsplan fehlt.'); return r.json(); }), DB.oeffnen()]);
     const d = await DB.allesLesen();
     plan = R.mitPlanAenderungen(originalPlan, d.planAenderungen);
-    S = { planAenderungen: d.planAenderungen, trainings: d.trainings, gewichte: d.gewichte, programm: d.programm || R.neuesProgramm(), einstellungen: { ...structuredClone(STANDARD), ...d.einstellungen } };
+    S = { ziele: d.ziele, planAenderungen: d.planAenderungen, trainings: d.trainings, gewichte: d.gewichte, programm: d.programm || R.neuesProgramm(), einstellungen: { ...structuredClone(STANDARD), ...d.einstellungen } };
     if (!d.programm) await DB.zustandSpeichern('programm', S.programm);
     design();
     const t = laufend(); if (t) oeffneTraining(t); else zeige();
