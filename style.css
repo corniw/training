@@ -126,3 +126,9 @@ th { color: var(--leise); }
 
 .ziel-karte { width: 100%; }
 .ziel-karte progress { width: 100%; accent-color: var(--akzent); }
+
+.fotogalerie { display: grid; grid-template-columns: repeat(auto-fit, minmax(110px, 1fr)); gap: .6rem; margin-top: 1rem; }
+.fotogalerie button { display: grid; gap: .4rem; padding: .4rem; }
+.fotogalerie img { width: 100%; aspect-ratio: 1; object-fit: cover; border-radius: 6px; }
+.fotogalerie span { font-size: .85rem; }
+.fortschrittsfoto { display: block; max-width: 100%; max-height: 75vh; margin-inline: auto; border-radius: 8px; }

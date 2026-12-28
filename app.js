@@ -1,7 +1,7 @@
 import * as R from './regeln.js';
 import * as DB from './speicher.js';
 
-const VERSION = '1.3.0';
+const VERSION = '1.4.0';
 const STANDARD = { ablagen: false, stange: 20, scheiben: [], khSprung: 2, baender: [], ton: true, vibration: true, wach: true, design: 'dunkel', groesse: null, startgewicht: null, eiweiss: null, letzterExport: null };
 const TAG = 864e5;
 
@@ -12,6 +12,8 @@ let ansicht = { tab: 'heute' };
 let offen = null; // Index der aufgeklappten Übung
 let bearbeiteSatz = null; // Index des Satzes in Bearbeitung
 let dauerhaft = null;
+let fotos = [];
+const fotoURLs = [];
 
 const $ = (s) => document.querySelector(s);
 const esc = (x) => String(x ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
@@ -303,7 +305,7 @@ async function verwerfen(ohneFrage) {
 
 function verlauf() {
   const s = ansicht.sub || 'trainings';
-  return `<h1>Verlauf</h1>${waehler('sub', 'Ansicht', s, [['trainings', 'Trainings'], ['kraft', 'Kraft'], ['saetze', 'Sätze'], ['gewicht', 'Gewicht'], ['ziele', 'Ziele']])}${{ trainings: vTrainings, kraft: vKraft, saetze: vSaetze, gewicht: vGewicht, ziele: vZiele }[s]()}`;
+  return `<h1>Verlauf</h1>${waehler('sub', 'Ansicht', s, [['trainings', 'Trainings'], ['kraft', 'Kraft'], ['saetze', 'Sätze'], ['gewicht', 'Gewicht'], ['ziele', 'Ziele'], ['fotos', 'Fotos']])}${{ trainings: vTrainings, kraft: vKraft, saetze: vSaetze, gewicht: vGewicht, ziele: vZiele, fotos: vFotos }[s]()}`;
 }
 function vTrainings() {
   const m = ansicht.monat ? new Date(`${ansicht.monat}-01T12:00:00`) : new Date(new Date().getFullYear(), new Date().getMonth(), 1, 12);
@@ -356,6 +358,81 @@ function vGewicht() {
   if (tr) { const a = Math.abs(tr.prozent); deutung = abnehmen ? (tr.prozent > -0.5 ? 'Ziel sind 0,5 bis 1 % Abnahme pro Woche. Iss etwas weniger oder beweg dich mehr.' : tr.prozent < -1.0001 ? 'Das ist schneller als geplant. Iss etwas mehr.' : 'Das liegt im Zielbereich.') : (a < 0.5 ? 'Du hältst dein Gewicht, genau wie geplant.' : 'In Block 1 willst du dein Gewicht halten.'); }
   return `<div class="reihe"><label class="feld"><span>Datum</span><input type="date" id="gd" value="${heuteTag}" max="${heuteTag}"></label><label class="feld"><span>Gewicht in kg</span><input id="gk" inputmode="decimal" autocomplete="off"></label></div><button class="haupt" data-a="gewicht">Eintragen</button>
   ${g.length ? `<h2>Wochenmittel</h2>${diagramm(R.wochenMittel(g).map((w) => ({ x: mittag(w.woche) + 3 * TAG, y: w.kg })), g.map((x) => ({ x: mittag(x.datum), y: x.kg })))}<p>${tr ? `<b>${tr.kg > 0 ? '+' : ''}${z(tr.kg, 1)} kg pro Woche</b> (${z(tr.prozent, 1)} %). ${deutung}` : 'Für einen Trend braucht es zwei Wochen mit je mindestens drei Messungen.'}</p><ul class="liste">${g.slice(0, 40).map((x) => `<li><span>${esc(datum(mittag(x.datum)))}</span><span class="rechts">${z(x.kg, 1)} kg</span><button class="gefahr" data-a="gweg" data-v="${esc(x.datum)}" aria-label="Eintrag vom ${esc(datum(mittag(x.datum)))} löschen">Löschen</button></li>`).join('')}</ul>` : '<p class="leise">Wieg dich morgens. Aus mehreren Messungen wird ein Wochenmittel.</p>'}`;
+}
+
+// ---------- Fortschrittsfotos ----------
+
+const fotoDatum = (tag) => datum(`${tag}T12:00:00`, { day: 'numeric', month: 'long', year: 'numeric' });
+
+function fotoURL(blob) {
+  const url = URL.createObjectURL(blob);
+  fotoURLs.push(url);
+  return url;
+}
+
+function vFotos() {
+  const foto = fotos.find((x) => x.id === ansicht.foto);
+  if (foto) return `<button class="text" data-a="fotoZurueck">Zurück zu den Fotos</button>
+    <h2>${esc(fotoDatum(foto.tag))}</h2><img class="fortschrittsfoto" src="${fotoURL(foto.blob)}" alt="Fortschrittsfoto vom ${esc(fotoDatum(foto.tag))}">
+    <div class="reihe"><button data-a="fotoExport">Foto sichern</button><button class="gefahr" data-a="fotoWeg">Foto löschen</button></div>`;
+  return `<h2>Fortschrittsfotos</h2><p class="leise">Die Fotos bleiben auf diesem Gerät. Über „Foto sichern“ kannst du einzelne Bilder exportieren. Die JSON-Sicherung enthält keine Fotos.</p>
+    <button class="haupt" data-a="fotoWaehlen">Foto hinzufügen</button><input id="fotoDatei" type="file" accept="image/*" hidden>
+    ${fotos.length ? `<div class="fotogalerie">${fotos.map((x) => `<button data-a="fotoAnsehen" data-v="${esc(x.id)}"><img src="${fotoURL(x.blob)}" alt="" loading="lazy"><span>${esc(fotoDatum(x.tag))}</span></button>`).join('')}</div>` : '<p class="leise">Noch keine Fotos gespeichert.</p>'}`;
+}
+
+async function fotoLesen(datei) {
+  const url = URL.createObjectURL(datei);
+  try {
+    const bild = new Image();
+    bild.src = url;
+    await bild.decode();
+    const faktor = Math.min(1, 1600 / Math.max(bild.naturalWidth, bild.naturalHeight));
+    const canvas = document.createElement('canvas');
+    canvas.width = Math.max(1, Math.round(bild.naturalWidth * faktor));
+    canvas.height = Math.max(1, Math.round(bild.naturalHeight * faktor));
+    const ctx = canvas.getContext('2d');
+    ctx.fillStyle = '#fff';
+    ctx.fillRect(0, 0, canvas.width, canvas.height);
+    ctx.drawImage(bild, 0, 0, canvas.width, canvas.height);
+    const blob = await new Promise((ok) => canvas.toBlob(ok, 'image/jpeg', 0.88));
+    if (!blob) throw new Error('Das Foto lässt sich nicht speichern.');
+    return blob;
+  } finally { URL.revokeObjectURL(url); }
+}
+
+let fotoSpeichert = false;
+async function fotoHinzufuegen(datei) {
+  if (fotoSpeichert) return;
+  fotoSpeichert = true;
+  try {
+    const heute = R.isoTag(new Date());
+    const wahl = await frage('Fortschrittsfoto hinzufügen', zielFeld('fotoTag', 'Aufnahmedatum', heute, `type="date" max="${heute}"`), [['ja', 'Speichern', 'haupt'], ['nein', 'Abbrechen']]);
+    if (wahl !== 'ja') return;
+    const tag = $('#fotoTag').value;
+    if (!tag || tag > heute) { melde('Wähl ein gültiges Aufnahmedatum.'); return; }
+    let blob;
+    try { blob = await fotoLesen(datei); } catch {
+      await frage('Foto nicht lesbar', '<p>Wähl ein JPEG- oder PNG-Foto aus.</p>', [['ok', 'Verstanden', 'haupt']]);
+      return;
+    }
+    const foto = { id: neueId(), tag, zeit: Date.now(), blob };
+    if (await sicher(DB.fotoSpeichern(foto))) {
+      fotos = await DB.fotosLesen();
+      fotos.sort((a, b) => b.tag.localeCompare(a.tag) || b.zeit - a.zeit);
+      ansicht = { tab: 'verlauf', sub: 'fotos', foto: foto.id };
+      zeige(true);
+    }
+  } finally { fotoSpeichert = false; }
+}
+
+async function fotoWeg() {
+  const id = ansicht.foto;
+  if (await frage('Foto löschen?', '<p>Das Foto wird von diesem Gerät gelöscht.</p>', [['nein', 'Behalten', 'haupt'], ['ja', 'Löschen', 'gefahr']]) !== 'ja') return;
+  if (await sicher(DB.fotoLoeschen(id))) {
+    fotos = fotos.filter((f) => f.id !== id);
+    delete ansicht.foto;
+    zeige(true);
+  }
 }
 
 // ---------- Ziele ----------
@@ -693,7 +770,30 @@ async function exportieren() {
 }
 async function importieren(datei) {
   let d;
-  try { let roh; try { roh = JSON.parse(await datei.text()); } catch { throw new Error('Die Datei lässt sich nicht lesen. Es wurde nichts geändert.'); } d = R.pruefeImport(roh, originalPlan); } catch (e) { await frage('Import nicht möglich', `<p>${esc(e.message)}</p>`, [['ok', 'Verstanden', 'haupt']]); return; }
+  let vorlage = false;
+  try {
+    let roh;
+    try { roh = JSON.parse(await datei.text()); }
+    catch { throw new Error('Die Datei lässt sich nicht lesen. Es wurde nichts geändert.'); }
+    vorlage = roh?.app === 'corniw-training-vorlage';
+    d = R.pruefeImport(vorlage ? { ...roh, app: 'corniw-training' } : roh, originalPlan);
+    if (vorlage && !d.einstellungen.ernaehrung) throw new Error('Die Ernährungsangaben in der Vorlage fehlen.');
+  } catch (e) {
+    await frage('Import nicht möglich', `<p>${esc(e.message)}</p>`, [['ok', 'Verstanden', 'haupt']]);
+    return;
+  }
+  if (vorlage) {
+    const w = await frage('Ziele und Ernährung übernehmen', '<p>Fügt die vorbereiteten Ziele hinzu und übernimmt die Ernährungsangaben. Trainings und Gewichtseinträge bleiben erhalten.</p>', [['ja', 'Übernehmen', 'haupt'], ['nein', 'Abbrechen']]);
+    if (w === 'ja' && await sicher(DB.zielVorlageLaden(d))) {
+      const daten = await DB.allesLesen();
+      S.ziele = daten.ziele;
+      S.einstellungen = { ...STANDARD, ...daten.einstellungen };
+      ansicht = { tab: 'verlauf', sub: 'ziele' };
+      zeige(true);
+      melde('Ziele und Ernährung übernommen');
+    }
+    return;
+  }
   const f = d.trainings.filter((t) => t.status === 'fertig').sort((a, b) => a.start - b.start);
   const w = await frage('Sicherung laden', `<p>${f.length} Trainings${f.length ? ` von ${esc(datum(f[0].start, { day: 'numeric', month: 'short', year: 'numeric' }))} bis ${esc(datum(f.at(-1).start, { day: 'numeric', month: 'short', year: 'numeric' }))}` : ''} und ${d.gewichte.length} Gewichtseinträge.</p><p>Auf diesem Gerät: ${fertige().length} Trainings und ${S.gewichte.length} Gewichtseinträge.</p>`, [['misch', 'Zusammenführen', 'haupt'], ['ersetz', 'Alles hier ersetzen', 'gefahr'], ['nein', 'Abbrechen']]);
   if (w !== 'misch' && w !== 'ersetz') return;
@@ -733,6 +833,7 @@ async function wachHalten() {
 
 const design = () => { document.documentElement.dataset.design = einst().design === 'hell' ? 'hell' : 'dunkel'; $('meta[name=theme-color]').content = einst().design === 'hell' ? '#f4f4f1' : '#15171b'; };
 function zeige(oben = false) {
+  fotoURLs.splice(0).forEach((url) => URL.revokeObjectURL(url));
   const t = ansicht.training && aktuell(); let h;
   if (t && ansicht.abschluss) h = abschlussAnsicht(t); else if (t) h = trainingAnsicht(t); else if (ansicht.kater) h = katerAnsicht(); else if (ansicht.danach) h = danachAnsicht(); else h = { heute, verlauf, plan: planAnsicht, einst: einstAnsicht }[ansicht.tab]();
   const y = scrollY; $('#main').innerHTML = h; $('#nav').hidden = false;
@@ -774,6 +875,14 @@ const aktionen = {
   async loeschen() { if (await frage('Training löschen?', '<p>Das lässt sich nicht rückgängig machen. Deine aktuelle Woche bleibt, wie sie ist.</p>', [['nein', 'Behalten', 'haupt'], ['ja', 'Löschen', 'gefahr']]) !== 'ja') return; const id = ansicht.training; if (await sicher(DB.trainingLoeschen(id))) { S.trainings = S.trainings.filter((t) => t.id !== id); ansicht = { tab: 'verlauf' }; zeige(true); } },
   async gewicht() { const kg = leseZahl($('#gk').value); const d = $('#gd').value; if (!(kg >= 20 && kg <= 400) || !d) { melde('Trag Datum und ein Gewicht zwischen 20 und 400 kg ein.'); return; } const x = { datum: d, kg, geaendert: Date.now() }; if (await sicher(DB.gewichtSpeichern(x))) { S.gewichte = [...S.gewichte.filter((g) => g.datum !== d), x]; melde('Eingetragen'); zeige(); } },
   async gweg(v) { if (await frage('Eintrag löschen?', '', [['nein', 'Behalten', 'haupt'], ['ja', 'Löschen', 'gefahr']]) === 'ja' && await sicher(DB.gewichtLoeschen(v))) { S.gewichte = S.gewichte.filter((g) => g.datum !== v); zeige(); } },
+  fotoWaehlen() { if (!fotoSpeichert) $('#fotoDatei').click(); },
+  fotoAnsehen(v) { ansicht.foto = v; zeige(true); },
+  fotoZurueck() { delete ansicht.foto; zeige(true); },
+  fotoWeg,
+  fotoExport() {
+    const foto = fotos.find((x) => x.id === ansicht.foto);
+    if (foto) return teile(`training-foto-${foto.tag}.jpg`, foto.blob, 'image/jpeg');
+  },
   zielMonate(v) { ansicht.zielMonate = v; zeige(); },
   zielNeu, zielTest, zielWeg, ernaehrungEdit, ernaehrungUebernehmen,
   zielEdit(v) { const ziel = zielFinden(v); if (ziel && !zielSpeichert) return zielForm(ziel); },
@@ -790,9 +899,9 @@ const aktionen = {
   setzen: programmSetzen,
   async neustart() { if (laufend()) { melde('Beende zuerst das laufende Training.'); return; } if (await frage('Programm neu beginnen?', '<p>Du startest wieder in Woche 1. Dein Verlauf bleibt erhalten.</p>', [['nein', 'Abbrechen', 'haupt'], ['ja', 'Neu beginnen']]) !== 'ja') return; await speichereProg(R.programmSetzen(S.programm, 0, 1, [])); ansicht = { tab: 'heute' }; zeige(true); },
   async alles() {
-    if (await frage('Alles löschen?', '<p>Alle Trainings, Gewichte, Ziele, Planänderungen und Einstellungen verschwinden von diesem Gerät. Speichere vorher eine Sicherung.</p>', [['nein', 'Abbrechen', 'haupt'], ['ja', 'Weiter', 'gefahr']]) !== 'ja') return;
+    if (await frage('Alles löschen?', '<p>Alle Trainings, Gewichte, Ziele, Fotos, Planänderungen und Einstellungen verschwinden von diesem Gerät. Speichere vorher eine Sicherung.</p>', [['nein', 'Abbrechen', 'haupt'], ['ja', 'Weiter', 'gefahr']]) !== 'ja') return;
     if (await frage('Wirklich endgültig löschen?', '<p>Danach hilft nur noch eine Sicherung.</p>', [['nein', 'Abbrechen', 'haupt'], ['ja', 'Endgültig löschen', 'gefahr']]) !== 'ja') return;
-    const neu = { trainings: [], ziele: [], planAenderungen: [], gewichte: [], programm: R.neuesProgramm(), einstellungen: structuredClone(STANDARD) }; if (await sicher(DB.allesErsetzen(neu))) { S = neu; plan = R.mitPlanAenderungen(originalPlan, []); design(); ansicht = { tab: 'heute' }; zeige(true); }
+    const neu = { trainings: [], ziele: [], planAenderungen: [], gewichte: [], programm: R.neuesProgramm(), einstellungen: structuredClone(STANDARD) }; if (await sicher(DB.allesErsetzen(neu, true))) { S = neu; fotos = []; plan = R.mitPlanAenderungen(originalPlan, []); design(); ansicht = { tab: 'heute' }; zeige(true); }
   },
   async tzeit(v) { const t = laufend(); t.timer.bis += Number(v) * 1000; timerZeigen(); await speichereTraining(t); }, async tweg() { const t = laufend(); t.timer = null; timerZeigen(); await speichereTraining(t); },
   update() { updateWill = true; wartend?.postMessage('uebernehmen'); },
@@ -811,6 +920,7 @@ document.addEventListener('input', (e) => {
 });
 document.addEventListener('change', async (e) => {
   const el = e.target; const k = el.dataset.i; const v = el.dataset.v;
+  if (el.id === 'fotoDatei' && el.files[0]) { const f = el.files[0]; el.value = ''; await fotoHinzufuegen(f); }
   if (el.id === 'datei' && el.files[0]) { const f = el.files[0]; el.value = ''; await importieren(f); }
   if (k === 'warm') { setzeWert('warm', el.checked); zeige(); }
   if (k === 'band') setzeWert('band', el.value || null);
@@ -841,6 +951,7 @@ async function los() {
   try {
     [originalPlan] = await Promise.all([fetch('trainingsplan.json').then((r) => { if (!r.ok) throw new Error('Der Trainingsplan fehlt.'); return r.json(); }), DB.oeffnen()]);
     const d = await DB.allesLesen();
+    fotos = (await DB.fotosLesen()).sort((a, b) => b.tag.localeCompare(a.tag) || b.zeit - a.zeit);
     plan = R.mitPlanAenderungen(originalPlan, d.planAenderungen);
     S = { ziele: d.ziele, planAenderungen: d.planAenderungen, trainings: d.trainings, gewichte: d.gewichte, programm: d.programm || R.neuesProgramm(), einstellungen: { ...structuredClone(STANDARD), ...d.einstellungen } };
     if (!d.programm) await DB.zustandSpeichern('programm', S.programm);

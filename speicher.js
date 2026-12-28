@@ -6,7 +6,7 @@ let db;
 
 export function oeffnen() {
   return new Promise((ok, nein) => {
-    const r = indexedDB.open(DB_NAME, 1);
+    const r = indexedDB.open(DB_NAME, 2);
     r.onupgradeneeded = (e) => {
       // Nur ergänzen, nie löschen. Neue Versionen hängen weitere "if (e.oldVersion < n)" an.
       if (e.oldVersion < 1) {
@@ -14,6 +14,7 @@ export function oeffnen() {
         r.result.createObjectStore('gewichte', { keyPath: 'datum' });
         r.result.createObjectStore('zustand');
       }
+      if (e.oldVersion < 2) r.result.createObjectStore('fotos', { keyPath: 'id' });
     };
     r.onsuccess = () => { db = r.result; db.onversionchange = () => db.close(); ok(); };
     r.onerror = () => nein(r.error);
@@ -21,9 +22,9 @@ export function oeffnen() {
   });
 }
 
-function schreiben(fn) {
+function schreiben(fn, laeden = LAEDEN) {
   return new Promise((ok, nein) => {
-    const t = db.transaction(LAEDEN, 'readwrite');
+    const t = db.transaction(laeden, 'readwrite');
     t.oncomplete = () => ok();
     t.onerror = () => nein(t.error);
     t.onabort = () => nein(t.error || new Error('Speichern abgebrochen'));
@@ -81,8 +82,36 @@ export async function zielAendern(id, ziel) {
   return ziele;
 }
 
+export function fotosLesen() {
+  return new Promise((ok, nein) => {
+    const t = db.transaction('fotos');
+    const r = t.objectStore('fotos').getAll();
+    t.oncomplete = () => ok(r.result);
+    t.onabort = () => nein(t.error);
+    t.onerror = () => nein(t.error);
+  });
+}
+
+export const fotoSpeichern = (foto) => schreiben((t) => t.objectStore('fotos').add(foto), ['fotos']);
+export const fotoLoeschen = (id) => schreiben((t) => t.objectStore('fotos').delete(id), ['fotos']);
+
+export function zielVorlageLaden(vorlage) {
+  return schreiben((t) => {
+    const laden = t.objectStore('zustand');
+    const ziele = laden.get('ziele');
+    const einst = laden.get('einstellungen');
+    ziele.onsuccess = () => {
+      const vorhanden = ziele.result || [];
+      const ids = new Set(vorhanden.map((x) => x.id));
+      laden.put([...vorhanden, ...vorlage.ziele.filter((x) => !ids.has(x.id))], 'ziele');
+    };
+    einst.onsuccess = () => laden.put({ ...einst.result, ernaehrung: vorlage.einstellungen.ernaehrung }, 'einstellungen');
+  }, ['zustand']);
+}
+
 /** Ersetzt alles in einem Schritt. Geht etwas schief, bleibt der alte Stand erhalten. */
-export const allesErsetzen = (d) => schreiben((t) => {
+export const allesErsetzen = (d, fotosLoeschen = false) => schreiben((t) => {
+  if (fotosLoeschen) t.objectStore('fotos').clear();
   for (const l of LAEDEN) t.objectStore(l).clear();
   for (const x of d.trainings) t.objectStore('trainings').put(x);
   for (const x of d.gewichte) t.objectStore('gewichte').put(x);
@@ -90,4 +119,4 @@ export const allesErsetzen = (d) => schreiben((t) => {
   if (d.planAenderungen?.length) t.objectStore('zustand').put(d.planAenderungen, 'planAenderungen');
   if (d.programm) t.objectStore('zustand').put(d.programm, 'programm');
   if (d.einstellungen) t.objectStore('zustand').put(d.einstellungen, 'einstellungen');
-});
+}, fotosLoeschen ? [...LAEDEN, 'fotos'] : LAEDEN);
