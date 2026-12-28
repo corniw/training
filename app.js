@@ -1,7 +1,7 @@
 import * as R from './regeln.js';
 import * as DB from './speicher.js';
 
-const VERSION = '1.4.2';
+const VERSION = '1.4.3';
 const STANDARD = { ablagen: false, stange: 20, scheiben: [], khSprung: 2, baender: [], ton: true, vibration: true, wach: true, design: 'dunkel', groesse: null, startgewicht: null, eiweiss: null, letzterExport: null };
 const TAG = 864e5;
 
@@ -389,16 +389,24 @@ function vFotos() {
     <h2>${esc(fotoDatum(foto.tag))}</h2><img class="fortschrittsfoto" src="${fotoURL(foto.blob)}" alt="Fortschrittsfoto vom ${esc(fotoDatum(foto.tag))}">
     <div class="reihe"><button data-a="fotoExport">Foto sichern</button><button class="gefahr" data-a="fotoWeg">Foto löschen</button></div>`;
   return `<h2>Fortschrittsfotos</h2><p class="leise">Die Fotos bleiben auf diesem Gerät. Über „Foto sichern“ kannst du einzelne Bilder exportieren. Die JSON-Sicherung enthält keine Fotos.</p>
-    <button class="haupt" data-a="fotoWaehlen">Foto hinzufügen</button><input id="fotoDatei" type="file" accept="image/*" hidden>
+    <button class="haupt" data-a="fotoWaehlen">Foto hinzufügen</button><input id="fotoDatei" type="file" accept="image/jpeg,image/png,.jpg,.jpeg,.png" hidden>
     ${fotos.length ? `<div class="fotogalerie">${fotos.map((x) => `<button data-a="fotoAnsehen" data-v="${esc(x.id)}"><img src="${fotoURL(x.blob)}" alt="" loading="lazy"><span>${esc(fotoDatum(x.tag))}</span></button>`).join('')}</div>` : '<p class="leise">Noch keine Fotos gespeichert.</p>'}`;
 }
 
 async function fotoLesen(datei) {
-  const url = URL.createObjectURL(datei);
+  // Die Datei aus der Fotoauswahl einlesen, solange der Picker sie noch bereitstellt.
+  const bytes = await datei.arrayBuffer();
+  if (!bytes.byteLength) throw new Error('Das Foto ist leer.');
+  const typ = datei.type || (/\.png$/i.test(datei.name) ? 'image/png' : 'image/jpeg');
+  const url = URL.createObjectURL(new Blob([bytes], { type: typ }));
   try {
     const bild = new Image();
-    bild.src = url;
-    await bild.decode();
+    await new Promise((ok, nein) => {
+      bild.onload = ok;
+      bild.onerror = () => nein(new Error('Das Bildformat konnte nicht geöffnet werden.'));
+      bild.src = url;
+    });
+    if (!bild.naturalWidth || !bild.naturalHeight) throw new Error('Das Foto hat keine gültige Größe.');
     const faktor = Math.min(1, 1600 / Math.max(bild.naturalWidth, bild.naturalHeight));
     const canvas = document.createElement('canvas');
     canvas.width = Math.max(1, Math.round(bild.naturalWidth * faktor));
@@ -418,16 +426,16 @@ async function fotoHinzufuegen(datei) {
   if (fotoSpeichert) return;
   fotoSpeichert = true;
   try {
+    let blob;
+    try { blob = await fotoLesen(datei); } catch {
+      await frage('Foto nicht lesbar', '<p>Das gewählte Bild konnte nicht geöffnet werden. Versuch es mit einem JPEG oder PNG aus „Dateien“.</p>', [['ok', 'Verstanden', 'haupt']]);
+      return;
+    }
     const heute = R.isoTag(new Date());
     const wahl = await frage('Fortschrittsfoto hinzufügen', zielFeld('fotoTag', 'Aufnahmedatum', heute, `type="date" max="${heute}"`), [['ja', 'Speichern', 'haupt'], ['nein', 'Abbrechen']]);
     if (wahl !== 'ja') return;
     const tag = $('#fotoTag').value;
     if (!tag || tag > heute) { melde('Wähl ein gültiges Aufnahmedatum.'); return; }
-    let blob;
-    try { blob = await fotoLesen(datei); } catch {
-      await frage('Foto nicht lesbar', '<p>Wähl ein JPEG- oder PNG-Foto aus.</p>', [['ok', 'Verstanden', 'haupt']]);
-      return;
-    }
     const foto = { id: neueId(), tag, zeit: Date.now(), blob };
     if (await sicher(DB.fotoSpeichern(foto))) {
       fotos = await DB.fotosLesen();
@@ -933,7 +941,10 @@ document.addEventListener('input', (e) => {
 });
 document.addEventListener('change', async (e) => {
   const el = e.target; const k = el.dataset.i; const v = el.dataset.v;
-  if (el.id === 'fotoDatei' && el.files[0]) { const f = el.files[0]; el.value = ''; await fotoHinzufuegen(f); }
+  if (el.id === 'fotoDatei' && el.files[0]) {
+    try { await fotoHinzufuegen(el.files[0]); }
+    finally { el.value = ''; }
+  }
   if (el.id === 'datei' && el.files[0]) { const f = el.files[0]; el.value = ''; await importieren(f); }
   if (k === 'warm') { setzeWert('warm', el.checked); zeige(); }
   if (k === 'band') setzeWert('band', el.value || null);
