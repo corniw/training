@@ -80,6 +80,39 @@ details[open] > summary::before { content: "–"; }
 .wahl button + button { border-left: 1px solid var(--linie); }
 .wahl button[aria-pressed=true] { background: var(--akzent); color: var(--auf-akzent); font-weight: 700; }
 
+.verlauf-wahl .wahl {
+  display: grid;
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  gap: 1px;
+  background: var(--linie);
+}
+.verlauf-wahl .wahl button { background: var(--bg); border: 0; overflow-wrap: normal; }
+.verlauf-wahl .wahl button[aria-pressed=true] { background: var(--akzent); }
+.verlauf-wahl .wahl button:focus-visible { outline-offset: -3px; }
+
+.gewicht-form {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: .75rem;
+  padding: .875rem;
+  margin: 0 0 .85rem;
+  border: 1px solid var(--linie);
+  border-radius: 12px;
+  background: var(--flaeche);
+}
+.gewicht-form .feld { min-width: 0; margin: 0; }
+.gewicht-form input { display: block; min-width: 0; height: 48px; }
+.gewicht-form input[type=date] { appearance: none; -webkit-appearance: none; }
+.gewicht-form input[type=date]::-webkit-date-and-time-value { text-align: left; min-height: 1.25em; }
+.gewicht-form .haupt { grid-column: 1 / -1; margin: 0; min-height: 48px; font-size: 1rem; }
+
+@media (max-width: 36rem) {
+  .verlauf-wahl .wahl { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+}
+@media (max-width: 26rem) {
+  .gewicht-form { grid-template-columns: minmax(0, 1fr); }
+}
+
 nav { position: fixed; inset: auto 0 0; display: flex; justify-content: center; background: var(--flaeche); border-top: 1px solid var(--linie); padding-bottom: env(safe-area-inset-bottom); z-index: 5; }
 nav button { flex: 1; max-width: 10.5rem; min-height: 60px; padding: .35rem 0; border: 0; border-radius: 0; background: none; color: var(--leise); font-size: .78rem; }
 nav svg { display: block; width: 24px; height: 24px; margin: 0 auto 2px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }

@@ -1,7 +1,7 @@
 import * as R from './regeln.js';
 import * as DB from './speicher.js';
 
-const VERSION = '1.4.0';
+const VERSION = '1.4.1';
 const STANDARD = { ablagen: false, stange: 20, scheiben: [], khSprung: 2, baender: [], ton: true, vibration: true, wach: true, design: 'dunkel', groesse: null, startgewicht: null, eiweiss: null, letzterExport: null };
 const TAG = 864e5;
 
@@ -305,7 +305,7 @@ async function verwerfen(ohneFrage) {
 
 function verlauf() {
   const s = ansicht.sub || 'trainings';
-  return `<h1>Verlauf</h1>${waehler('sub', 'Ansicht', s, [['trainings', 'Trainings'], ['kraft', 'Kraft'], ['saetze', 'Sätze'], ['gewicht', 'Gewicht'], ['ziele', 'Ziele'], ['fotos', 'Fotos']])}${{ trainings: vTrainings, kraft: vKraft, saetze: vSaetze, gewicht: vGewicht, ziele: vZiele, fotos: vFotos }[s]()}`;
+  return `<h1>Verlauf</h1><div class="verlauf-wahl">${waehler('sub', 'Ansicht', s, [['trainings', 'Trainings'], ['kraft', 'Kraft'], ['saetze', 'Sätze'], ['gewicht', 'Gewicht'], ['ziele', 'Ziele'], ['fotos', 'Fotos']])}</div>${{ trainings: vTrainings, kraft: vKraft, saetze: vSaetze, gewicht: vGewicht, ziele: vZiele, fotos: vFotos }[s]()}`;
 }
 function vTrainings() {
   const m = ansicht.monat ? new Date(`${ansicht.monat}-01T12:00:00`) : new Date(new Date().getFullYear(), new Date().getMonth(), 1, 12);
@@ -356,7 +356,7 @@ function vSaetze() {
 function vGewicht() {
   const g = [...S.gewichte].sort((a, b) => (a.datum < b.datum ? 1 : -1)); const heuteTag = R.isoTag(new Date()); const mittag = (d) => +new Date(`${d}T12:00:00`); const tr = R.gewichtsTrend(g); const abnehmen = S.programm.runde > 0; let deutung = '';
   if (tr) { const a = Math.abs(tr.prozent); deutung = abnehmen ? (tr.prozent > -0.5 ? 'Ziel sind 0,5 bis 1 % Abnahme pro Woche. Iss etwas weniger oder beweg dich mehr.' : tr.prozent < -1.0001 ? 'Das ist schneller als geplant. Iss etwas mehr.' : 'Das liegt im Zielbereich.') : (a < 0.5 ? 'Du hältst dein Gewicht, genau wie geplant.' : 'In Block 1 willst du dein Gewicht halten.'); }
-  return `<div class="reihe"><label class="feld"><span>Datum</span><input type="date" id="gd" value="${heuteTag}" max="${heuteTag}"></label><label class="feld"><span>Gewicht in kg</span><input id="gk" inputmode="decimal" autocomplete="off"></label></div><button class="haupt" data-a="gewicht">Eintragen</button>
+  return `<div class="gewicht-form"><label class="feld"><span>Datum</span><input type="date" id="gd" value="${heuteTag}" max="${heuteTag}"></label><label class="feld"><span>Gewicht in kg</span><input id="gk" inputmode="decimal" autocomplete="off"></label><button class="haupt" data-a="gewicht">Gewicht speichern</button></div>
   ${g.length ? `<h2>Wochenmittel</h2>${diagramm(R.wochenMittel(g).map((w) => ({ x: mittag(w.woche) + 3 * TAG, y: w.kg })), g.map((x) => ({ x: mittag(x.datum), y: x.kg })))}<p>${tr ? `<b>${tr.kg > 0 ? '+' : ''}${z(tr.kg, 1)} kg pro Woche</b> (${z(tr.prozent, 1)} %). ${deutung}` : 'Für einen Trend braucht es zwei Wochen mit je mindestens drei Messungen.'}</p><ul class="liste">${g.slice(0, 40).map((x) => `<li><span>${esc(datum(mittag(x.datum)))}</span><span class="rechts">${z(x.kg, 1)} kg</span><button class="gefahr" data-a="gweg" data-v="${esc(x.datum)}" aria-label="Eintrag vom ${esc(datum(mittag(x.datum)))} löschen">Löschen</button></li>`).join('')}</ul>` : '<p class="leise">Wieg dich morgens. Aus mehreren Messungen wird ein Wochenmittel.</p>'}`;
 }
 
