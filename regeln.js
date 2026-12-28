@@ -417,6 +417,36 @@ export function gewichtsTrend(gewichte) {
 
 // ---------- Daten prüfen und zusammenführen ----------
 
+export function pruefeErnaehrung(p) {
+  return p && ['m', 'w'].includes(p.formel) && Number.isInteger(p.alter) && zahl(p.alter, 18, 100)
+    && zahl(p.groesse, 120, 230) && zahl(p.gewicht, 40, 350) && [1.4, 1.55, 1.7, 1.9].includes(p.aktivitaet)
+    && zahl(p.kgProWoche, 0, 0.75) && zielDatum(p.seit)
+    && (p.kcal == null || zahl(p.kcal, 1500, 6000)) && (p.eiweiss == null || zahl(p.eiweiss, 30, 300));
+}
+
+export function ernaehrungsZiele(profil, kg) {
+  if (!kg || !profil) return null;
+  const grundumsatz = 10 * kg + 6.25 * profil.groesse - 5 * profil.alter + (profil.formel === 'm' ? 5 : -161);
+  const energie = grundumsatz * profil.aktivitaet - profil.kgProWoche * 1100;
+  return { kcal: Math.max(1500, Math.round(energie / 50) * 50), eiweiss: Math.round(kg * 1.6 / 5) * 5 };
+}
+
+export function kalorienAnpassung(profil, gewichte, kcal, heute = isoTag(new Date())) {
+  if (!profil || !kcal || !profil.kgProWoche) return null;
+  const aktuelleWoche = montag(heute);
+  const wochen = wochenMittel(gewichte)
+    .filter((w) => w.woche < aktuelleWoche && w.woche >= profil.seit && w.n >= 3).slice(-3);
+  if (wochen.length < 3) return null;
+  const d = (w) => Date.parse(`${w.woche}T12:00:00Z`);
+  if (Math.round((d(wochen[2]) - d(wochen[0])) / 6048e5) !== 2
+    || Math.round((Date.parse(`${aktuelleWoche}T12:00:00Z`) - d(wochen[2])) / 6048e5) !== 1) return null;
+  const tempo = (wochen[0].kg - wochen[2].kg) / 2;
+  const delta = tempo - profil.kgProWoche;
+  if (Math.abs(delta) < 0.25) return null;
+  const neu = Math.max(1500, kcal + Math.sign(delta) * 100);
+  return neu === kcal ? null : { kcal: neu, tempo };
+}
+
 export const FORMAT = 3;
 const MIGRATIONEN = {
   1: (d) => ({ ...d, format: 2, planAenderungen: [] }),
@@ -559,6 +589,7 @@ export function pruefeImport(roh, originalPlan) {
   const e = d.einstellungen;
   if (!e || typeof e !== 'object' || !zahl(e.stange, 0, 100) || !Array.isArray(e.scheiben) || !e.scheiben.every((s) => s && zahl(s.kg, 0, 100) && zahl(s.anzahl, 0, 100))
     || !Array.isArray(e.baender) || !e.baender.every((b) => b && text(b.id, 80) && text(b.name, 80))) nein('Die Einstellungen in der Sicherung sind beschädigt. Es wurde nichts geändert.');
+  if (e.ernaehrung != null && !pruefeErnaehrung(e.ernaehrung)) nein('Die Ernährungseinstellungen in der Sicherung sind beschädigt.');
   return d;
 }
 
@@ -580,7 +611,7 @@ export function zusammenfuehren(hier, neu) {
   for (const b of neu.einstellungen.baender) if (!baender.some((x) => x.id === b.id)) baender.push(b);
   const planAenderungen = new Map((neu.planAenderungen || []).map((x) => [`${x.block}:${x.einheit}`, x]));
   for (const x of hier.planAenderungen || []) planAenderungen.set(`${x.block}:${x.einheit}`, x);
-  return { trainings, ziele: misch(hier.ziele || [], neu.ziele || [], 'id'), planAenderungen: [...planAenderungen.values()], gewichte: misch(hier.gewichte, neu.gewichte, 'datum'), programm: neuer.programm, einstellungen: hier.trainings.length ? { ...hier.einstellungen, baender } : { ...hier.einstellungen, ...neu.einstellungen } };
+  return { trainings, ziele: misch(hier.ziele || [], neu.ziele || [], 'id'), planAenderungen: [...planAenderungen.values()], gewichte: misch(hier.gewichte, neu.gewichte, 'datum'), programm: neuer.programm, einstellungen: hier.trainings.length ? { ...hier.einstellungen, baender, ernaehrung: hier.einstellungen.ernaehrung ?? neu.einstellungen.ernaehrung } : { ...hier.einstellungen, ...neu.einstellungen } };
 }
 
 export function csv(trainings, baender) {

@@ -1,7 +1,7 @@
 import * as R from './regeln.js';
 import * as DB from './speicher.js';
 
-const VERSION = '1.2.0';
+const VERSION = '1.3.0';
 const STANDARD = { ablagen: false, stange: 20, scheiben: [], khSprung: 2, baender: [], ton: true, vibration: true, wach: true, design: 'dunkel', groesse: null, startgewicht: null, eiweiss: null, letzterExport: null };
 const TAG = 864e5;
 
@@ -362,10 +362,84 @@ function vGewicht() {
 
 function vZiele() {
   const monate = ansicht.zielMonate || '3';
+  const wahl = waehler('zielMonate', 'Ziele', monate, [['3', '3 Monate'], ['6', '6 Monate'], ['ernaehrung', 'Ernährung']]);
+  if (monate === 'ernaehrung') return `<h2>Ziele</h2>${wahl}${ernaehrungAnsicht()}`;
   const liste = S.ziele.filter((x) => String(x.monate) === monate).sort((a, b) => a.bis.localeCompare(b.bis));
-  return `<h2>Ziele</h2>${waehler('zielMonate', 'Zeitraum', monate, [['3', '3 Monate'], ['6', '6 Monate']])}
+  return `<h2>Ziele</h2>${wahl}
   ${liste.length ? `<ul class="liste block">${liste.map(zielKarte).join('')}</ul>` : '<p class="leise">Für diesen Zeitraum hast du noch kein Ziel.</p>'}
   <button class="haupt" data-a="zielNeu">Ziel hinzufügen</button>`;
+}
+
+function ernaehrungsGewicht(p) {
+  const heute = R.isoTag(new Date());
+  const fertig = R.wochenMittel(S.gewichte.filter((g) => g.datum <= heute))
+    .filter((w) => w.n >= 3 && w.woche >= R.isoTag(new Date(Date.now() - 28 * TAG)));
+  return fertig.at(-1)?.kg ?? p.gewicht;
+}
+
+function ernaehrungAnsicht() {
+  const p = einst().ernaehrung;
+  if (!p) return '<h3>Ernährung</h3><p>Berechne einen Startwert für Kalorien und Eiweiß. Deine Angaben bleiben auf diesem Gerät.</p><button class="haupt" data-a="ernaehrungEdit">Ernährung einrichten</button>';
+  const kg = ernaehrungsGewicht(p);
+  const berechnet = R.ernaehrungsZiele(p, kg);
+  const kcal = p.kcal ?? berechnet.kcal;
+  const eiweiss = p.eiweiss ?? berechnet.eiweiss;
+  const trend = R.kalorienAnpassung(p, S.gewichte, kcal);
+  return `<h3>Ernährung</h3><p><b>${z(kcal, 0)} kcal</b> und <b>${z(eiweiss, 0)} g Eiweiß</b> pro Tag</p>
+    <p class="klein leise">Berechnungsgewicht ${z(kg, 1)} kg · Angestrebte Abnahme ${z(p.kgProWoche)} kg pro Woche. Eigene Zielwerte haben Vorrang.</p>
+    <button data-a="ernaehrungEdit">Angaben und Ziele ändern</button>
+    ${trend ? `<p>Gewichtstrend: ${z(trend.tempo, 2)} kg Abnahme pro Woche. Neuer Vorschlag: <b>${z(trend.kcal, 0)} kcal</b> pro Tag.</p><button data-a="ernaehrungUebernehmen">Vorschlag übernehmen</button>` : '<p class="klein leise">Für einen Anpassungsvorschlag braucht die App drei abgeschlossene Wochen in Folge mit je mindestens drei Gewichtseinträgen.</p>'}`;
+}
+
+let ernaehrungSpeichert = false;
+async function ernaehrungSpeichern(neu) {
+  if (ernaehrungSpeichert) return;
+  ernaehrungSpeichert = true;
+  try {
+    const daten = { ...einst(), ernaehrung: neu };
+    if (await sicher(DB.zustandSpeichern('einstellungen', daten))) {
+      S.einstellungen = daten;
+      zeige();
+      melde('Ernährungsziele gespeichert');
+    }
+  } finally { ernaehrungSpeichert = false; }
+}
+
+async function ernaehrungEdit() {
+  if (ernaehrungSpeichert) return;
+  const alt = einst().ernaehrung;
+  let p = alt || { formel: 'm', alter: '', groesse: einst().groesse ?? '', gewicht: [...S.gewichte].sort((a,b) => a.datum.localeCompare(b.datum)).at(-1)?.kg ?? einst().startgewicht ?? '', aktivitaet: 1.4, kgProWoche: 0.5, kcal: null, eiweiss: einst().eiweiss };
+  let fehler = '';
+  for (;;) {
+    const wahl = await frage('Ernährungsziele', `
+      ${fehler ? `<p role="alert">${fehler}</p>` : ''}
+      <label class="feld"><span>Formel für den Energiebedarf</span><select id="ef"><option value="m" ${p.formel === 'm' ? 'selected' : ''}>Männlich</option><option value="w" ${p.formel === 'w' ? 'selected' : ''}>Weiblich</option></select></label>
+      ${zielFeld('ea', 'Alter', p.alter, 'inputmode="numeric"')}
+      ${zielFeld('eh', 'Größe in cm', p.groesse, 'inputmode="decimal"')}
+      ${zielFeld('ew', 'Aktuelles Gewicht in kg', p.gewicht, 'inputmode="decimal"')}
+      <label class="feld"><span>Aktivität inklusive Training</span><select id="eaktiv">${[[1.4, 'Wenig Bewegung im Alltag'], [1.55, 'Regelmäßig auf den Beinen'], [1.7, 'Viel Bewegung'], [1.9, 'Sehr aktiv']].map(([v,n]) => `<option value="${v}" ${v === p.aktivitaet ? 'selected' : ''}>${n}</option>`).join('')}</select></label>
+      ${zielFeld('etempo', 'Angestrebte Abnahme in kg pro Woche', p.kgProWoche, 'inputmode="decimal"')}
+      ${zielFeld('ekcal', 'Eigenes Kalorienziel in kcal (optional)', p.kcal, 'inputmode="numeric"')}
+      ${zielFeld('eeiw', 'Eigenes Eiweißziel in g (optional)', p.eiweiss, 'inputmode="numeric"')}
+    `, [['ja', 'Speichern', 'haupt'], ['nein', 'Abbrechen']]);
+    if (wahl !== 'ja') return;
+    const n = (id) => leseZahl($(`#${id}`).value);
+    p = {
+      formel: $('#ef').value, alter: n('ea'), groesse: n('eh'), gewicht: n('ew'),
+      aktivitaet: n('eaktiv'), kgProWoche: n('etempo'), kcal: n('ekcal'), eiweiss: n('eeiw'),
+      seit: R.isoTag(new Date()),
+    };
+    if (R.pruefeErnaehrung(p)) return ernaehrungSpeichern(p);
+    fehler = 'Prüf Alter, Größe und Gewicht. Gib eine Abnahme zwischen 0 und 0,75 kg pro Woche ein. Eigene Ziele müssen zwischen 1.500 und 6.000 kcal beziehungsweise 30 und 300 g Eiweiß liegen.';
+  }
+}
+
+async function ernaehrungUebernehmen() {
+  const p = einst().ernaehrung;
+  if (!p) return;
+  const kg = ernaehrungsGewicht(p);
+  const trend = R.kalorienAnpassung(p, S.gewichte, p.kcal ?? R.ernaehrungsZiele(p, kg).kcal);
+  if (trend) await ernaehrungSpeichern({ ...p, kcal: trend.kcal, seit: R.isoTag(new Date()) });
 }
 
 function zielKarte(ziel) {
@@ -701,7 +775,7 @@ const aktionen = {
   async gewicht() { const kg = leseZahl($('#gk').value); const d = $('#gd').value; if (!(kg >= 20 && kg <= 400) || !d) { melde('Trag Datum und ein Gewicht zwischen 20 und 400 kg ein.'); return; } const x = { datum: d, kg, geaendert: Date.now() }; if (await sicher(DB.gewichtSpeichern(x))) { S.gewichte = [...S.gewichte.filter((g) => g.datum !== d), x]; melde('Eingetragen'); zeige(); } },
   async gweg(v) { if (await frage('Eintrag löschen?', '', [['nein', 'Behalten', 'haupt'], ['ja', 'Löschen', 'gefahr']]) === 'ja' && await sicher(DB.gewichtLoeschen(v))) { S.gewichte = S.gewichte.filter((g) => g.datum !== v); zeige(); } },
   zielMonate(v) { ansicht.zielMonate = v; zeige(); },
-  zielNeu, zielTest, zielWeg,
+  zielNeu, zielTest, zielWeg, ernaehrungEdit, ernaehrungUebernehmen,
   zielEdit(v) { const ziel = zielFinden(v); if (ziel && !zielSpeichert) return zielForm(ziel); },
   block(v) { ansicht.block = Number(v); zeige(); },
   planEinheit(v) { ansicht.block ??= S.programm.runde ? 2 : 1; ansicht.planEinheit = v; zeige(true); },
