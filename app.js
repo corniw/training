@@ -1,7 +1,7 @@
 import * as R from './regeln.js';
 import * as DB from './speicher.js';
 
-const VERSION = '1.4.4';
+const VERSION = '1.4.5';
 const STANDARD = { ablagen: false, stange: 20, scheiben: [], khSprung: 2, baender: [], ton: true, vibration: true, wach: true, design: 'dunkel', groesse: null, startgewicht: null, eiweiss: null, letzterExport: null };
 const TAG = 864e5;
 
