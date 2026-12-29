@@ -241,6 +241,30 @@
        "hinweis": "So tief, wie es mit geradem Rücken geht. Fehlt Beweglichkeit, Fersen auf zwei kleine Scheiben stellen."
       },
       {
+       "id": "rumaenisches_kreuzheben_kh",
+       "name": "Rumänisches Kreuzheben, Kurzhanteln",
+       "muskel": "Hinterer Oberschenkel",
+       "geraet": "kurzhantel",
+       "wdh": [
+        10,
+        15
+       ],
+       "pause_sekunden": [
+        120,
+        120
+       ],
+       "saetze": {
+        "1": 2,
+        "2": 2,
+        "3": 2,
+        "4": 2,
+        "5": 1
+       },
+       "je_seite": false,
+       "braucht_ablagen": false,
+       "hinweis": "Hüfte nach hinten schieben und die Hanteln dicht an den Beinen führen. Leicht anfangen, mit etwa vier sauberen Wiederholungen in Reserve. Bein-Curls können später wieder in den Plan, sobald passende Geräte verfügbar sind."
+      },
+      {
        "id": "bulgarische_kniebeuge",
        "name": "Bulgarische Kniebeuge, je Seite",
        "muskel": "Vorderer Oberschenkel",
@@ -263,30 +287,6 @@
        "je_seite": true,
        "braucht_ablagen": false,
        "hinweis": "Beide Seiten zusammen sind ein Satz. Wiederholungen je Seite."
-      },
-      {
-       "id": "beincurl_kh",
-       "name": "Beincurl mit Kurzhantel, Bauchlage auf der Bank",
-       "muskel": "Hinterer Oberschenkel",
-       "geraet": "kurzhantel",
-       "wdh": [
-        10,
-        20
-       ],
-       "pause_sekunden": [
-        60,
-        120
-       ],
-       "saetze": {
-        "1": 2,
-        "2": 2,
-        "3": 2,
-        "4": 3,
-        "5": 1
-       },
-       "je_seite": false,
-       "braucht_ablagen": false,
-       "hinweis": "Kurzhantel zwischen die Füße klemmen. Wenn das wackelt, ein am Rack befestigtes Band nehmen."
       },
       {
        "id": "wadenheben",
@@ -807,6 +807,30 @@
        "hinweis": "So tief, wie es mit geradem Rücken geht. Fehlt Beweglichkeit, Fersen auf zwei kleine Scheiben stellen."
       },
       {
+       "id": "rumaenisches_kreuzheben_kh",
+       "name": "Rumänisches Kreuzheben, Kurzhanteln",
+       "muskel": "Hinterer Oberschenkel",
+       "geraet": "kurzhantel",
+       "wdh": [
+        10,
+        15
+       ],
+       "pause_sekunden": [
+        120,
+        120
+       ],
+       "saetze": {
+        "6": 2,
+        "7": 2,
+        "8": 2,
+        "9": 2,
+        "10": 1
+       },
+       "je_seite": false,
+       "braucht_ablagen": false,
+       "hinweis": "Hüfte nach hinten schieben und die Hanteln dicht an den Beinen führen. Leicht anfangen, mit etwa vier sauberen Wiederholungen in Reserve. Bein-Curls können später wieder in den Plan, sobald passende Geräte verfügbar sind."
+      },
+      {
        "id": "bulgarische_kniebeuge",
        "name": "Bulgarische Kniebeuge, je Seite",
        "muskel": "Vorderer Oberschenkel",
@@ -829,30 +853,6 @@
        "je_seite": true,
        "braucht_ablagen": false,
        "hinweis": "Beide Seiten zusammen sind ein Satz. Wiederholungen je Seite."
-      },
-      {
-       "id": "beincurl_kh",
-       "name": "Beincurl mit Kurzhantel, Bauchlage auf der Bank",
-       "muskel": "Hinterer Oberschenkel",
-       "geraet": "kurzhantel",
-       "wdh": [
-        10,
-        20
-       ],
-       "pause_sekunden": [
-        60,
-        60
-       ],
-       "saetze": {
-        "6": 2,
-        "7": 3,
-        "8": 3,
-        "9": 4,
-        "10": 1
-       },
-       "je_seite": false,
-       "braucht_ablagen": false,
-       "hinweis": "Kurzhantel zwischen die Füße klemmen. Wenn das wackelt, ein am Rack befestigtes Band nehmen."
       },
       {
        "id": "wadenheben",
