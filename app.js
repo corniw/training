@@ -3,7 +3,7 @@ import * as DB from './speicher.js';
 import * as I from './intervall.js';
 import * as A from './abgleich.js';
 
-const VERSION = '1.6.1';
+const VERSION = '1.6.2';
 const STANDARD = { ablagen: false, stange: 20, scheiben: [], khSprung: 2, baender: [], ton: true, lautlos: true, vibration: true, wach: true, design: 'dunkel', groesse: null, startgewicht: null, eiweiss: null, letzterExport: null };
 const TAG = 864e5;
 
@@ -109,7 +109,11 @@ function abAnsicht() {
     <div class="reihe"><button data-a="abEinrichten">Google-Tabelle einrichten</button><button data-a="abVerbinden">Mit Code verbinden</button></div>`;
 }
 const skriptLaden = async () => { skript ||= await fetch('abgleich-skript.txt').then((r) => (r.ok ? r.text() : '')).catch(() => ''); };
-async function kopiere(text, fertig) { try { await navigator.clipboard.writeText(text); melde(fertig); return true; } catch { melde('Kopieren hat nicht geklappt.'); return false; } }
+async function kopiere(text, fertig) { try { await navigator.clipboard.writeText(text); melde(fertig); return true; } catch {
+  // Manche Browser sperren das Kopieren per Knopf. Dann lässt sich der Text von Hand kopieren.
+  const fenster = frage('Bitte von Hand kopieren', '<p>Dieser Browser erlaubt das Kopieren per Knopf nicht. Markiere den ganzen Text und kopiere ihn, am Mac mit Cmd+A und Cmd+C.</p><textarea id="kopie" rows="5" readonly aria-label="Text zum Kopieren"></textarea>', [['ok', 'Fertig', 'haupt']]);
+  $('#kopie').value = text; $('#kopie').focus(); $('#kopie').select(); await fenster; return false;
+} }
 
 async function abEinrichten() {
   await skriptLaden();
