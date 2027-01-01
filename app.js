@@ -1,8 +1,9 @@
 import * as R from './regeln.js';
 import * as DB from './speicher.js';
+import * as I from './intervall.js';
 
-const VERSION = '1.4.5';
-const STANDARD = { ablagen: false, stange: 20, scheiben: [], khSprung: 2, baender: [], ton: true, vibration: true, wach: true, design: 'dunkel', groesse: null, startgewicht: null, eiweiss: null, letzterExport: null };
+const VERSION = '1.5.0';
+const STANDARD = { ablagen: false, stange: 20, scheiben: [], khSprung: 2, baender: [], ton: true, lautlos: true, vibration: true, wach: true, design: 'dunkel', groesse: null, startgewicht: null, eiweiss: null, letzterExport: null };
 const TAG = 864e5;
 
 let originalPlan;
@@ -23,7 +24,7 @@ const datum = (t, o = { weekday: 'short', day: 'numeric', month: 'short' }) => n
 const leseZahl = (x) => { const t = String(x).trim().replace(',', '.'); if (t === '') return null; const n = Number(t); return Number.isFinite(n) && n >= 0 ? n : NaN; };
 const neueId = () => (crypto.randomUUID ? crypto.randomUUID() : `${Date.now()}-${Math.random().toString(36).slice(2)}`);
 const minuten = (ms) => Math.max(1, Math.round(ms / 6e4));
-const laufend = () => S.trainings.find((t) => t.status === 'laufend');
+const laufend = () => S?.trainings.find((t) => t.status === 'laufend');
 const fertige = () => S.trainings.filter((t) => t.status === 'fertig').sort((a, b) => b.start - a.start);
 const einheitPlan = (id, p = S.programm) => R.planBlock(plan, p).einheiten.find((e) => e.id === id);
 const planSaetzeEinheit = (e, p) => e.uebungen.map((u) => ({ muskel: u.muskel, saetze: u.saetze[R.satzWoche(p)] }));
@@ -78,6 +79,7 @@ function heute() {
   ${heuteFertig ? '<p class="leise">Du hast heute schon trainiert. Das ist die nächste Einheit.</p>' : ''}
   <div class="zahlen"><div><b>${bereich(res)}</b><span>Reserve</span></div><div><b>${saetze}</b><span>Sätze</span></div><div><b>${dauer(id)}</b><span>Minuten etwa</span></div></div>
   <button class="haupt" data-a="start" data-v="${id}">Training starten</button>
+  <button class="breit" data-a="intervall">Intervalltraining ohne Geräte</button>
   ${ernaehrungKurz()}
   <ul class="liste">${e.uebungen.map((u) => `<li><span>${esc(u.name)}</span><span class="rechts">${v[u.id].soll} × ${bereich(u.wdh)}</span></li>`).join('')}</ul>
   <h2>Diese Woche</h2>
@@ -143,9 +145,22 @@ function satzText(s, u) {
   return teile.join(' · ');
 }
 function letztesMal(u, t) {
-  const v = S.trainings.filter((x) => x.status === 'fertig' && x.start < t.start && x.einheit === t.einheit).sort((a, b) => b.start - a.start);
+  const alle = S.trainings.filter((x) => x.status === 'fertig' && x.start < t.start).sort((a, b) => b.start - a.start);
+  // Gleiche Einheit zuerst, weil dort Wiederholungen und Reihenfolge vergleichbar sind
+  const v = [...alle.filter((x) => x.einheit === t.einheit), ...alle.filter((x) => x.einheit !== t.einheit)];
   for (const x of v) { const a = x.uebungen.find((y) => y.id === u.id && R.arbeitssaetze(y).length); if (a) return { t: x, u: a }; }
   return null;
+}
+/** Der Satz vom letzten Mal, der zum nächsten Satz gehört. */
+function satzVomLetztenMal(alt, nr) {
+  const s = R.arbeitssaetze(alt.u); const i = Math.min(nr, s.length) - 1;
+  return { nr: i + 1, s: s[i] };
+}
+function letztesMalKasten(alt, nr, t) {
+  if (!alt) return '<p class="klein leise">Letztes Mal: noch keine Werte für diese Übung.</p>';
+  const { nr: n, s } = satzVomLetztenMal(alt, nr);
+  const wo = alt.t.einheit === t.einheit ? '' : `, ${esc(alt.t.einheitName)}`;
+  return `<div class="letztes"><div><small>Letztes Mal, Satz ${n} (${esc(datum(alt.t.start, { day: 'numeric', month: 'numeric' }))}${wo})</small><b>${esc(satzText(s, alt.u))}</b><small>Reserve ${z(s.res)}</small></div><button data-a="wielm" aria-label="Werte vom letzten Mal übernehmen">Übernehmen</button></div>`;
 }
 function entwurf(u) {
   if (u.entwurf) return u.entwurf;
@@ -186,11 +201,11 @@ function uebungAnsicht(u, i, t) {
   <p class="vorgabe">${u.soll} × ${bereich(u.wdh)} Wdh.${u.jeSeite ? ' je Seite' : ''}, Reserve ${bereich(u.reserve)}, Pause ${pauseText(u)}</p>
   <p class="klein">${vorschlagText(u)}</p>
   ${u.satzGrund && u.satzGrund !== 'Wie im Plan.' ? `<p class="klein">${esc(u.satzGrund)}</p>` : ''}
-  ${alt ? `<p class="klein leise">Letztes Mal (${esc(datum(alt.t.start, { day: 'numeric', month: 'numeric' }))}): ${esc(R.arbeitssaetze(alt.u).map((s) => satzText(s, alt.u)).join(' / '))}</p>` : ''}
+  ${alt && !(zeigeEingabe && !edit && R.arbeitssaetze(alt.u).length === 1) ? `<p class="klein leise">Letztes Mal (${esc(datum(alt.t.start, { day: 'numeric', month: 'numeric' }))}): ${esc(R.arbeitssaetze(alt.u).map((s) => satzText(s, alt.u)).join(' / '))}</p>` : ''}
   ${alt?.u.notiz ? `<p class="klein leise">Notiz: ${esc(alt.u.notiz)}</p>` : ''}
   ${u.schmerz ? '<p class="fehler">Schmerz markiert. Ersetz die Übung. Bleibt der Schmerz, lass ihn ärztlich abklären.</p>' : ''}
   <ol class="saetze">${u.saetze.map((s, k) => `<li><button data-a="satz" data-v="${k}" aria-label="Satz ändern: ${esc(satzText(s, u))}"><span>${s.warm ? 'Aufwärmen' : `Satz ${++nr}`}</span><span>${esc(satzText(s, u))}</span><span>Res. ${z(s.res)}</span></button></li>`).join('')}</ol>
-  ${zeigeEingabe ? `<div class="eingabe">${eingabe(e, u)}
+  ${zeigeEingabe ? `<div class="eingabe">${edit || e.warm ? '' : letztesMalKasten(alt, satzNr, t)}${eingabe(e, u)}
     <label class="schalter"><span>Aufwärmsatz, zählt nicht mit</span><input type="checkbox" data-i="warm" ${e.warm ? 'checked' : ''}></label>
     ${edit ? '<button class="haupt" data-a="satzok">Änderung übernehmen</button><button class="text gefahr" data-a="satzweg">Satz löschen</button>' : `<button class="haupt" data-a="fertig">${e.warm ? 'Aufwärmsatz' : `Satz ${satzNr}`} fertig</button>`}</div>`
     : `<div class="reihe">${u.ausgelassen || u.schmerz ? '<button data-a="wieder">Doch machen</button>' : '<button data-a="mehr">Satz hinzufügen</button>'}</div>`}
@@ -237,15 +252,24 @@ function pruefeSatz(s, u) {
   return null;
 }
 
+/** Besser als jeder frühere Satz dieser Übung, auch aus dem laufenden Training. */
+function istBestwert(s, u, t) {
+  const e = R.maxkraft(s); if (s.warm || e == null || u.geraet === 'klimmzug') return false;
+  const alt = S.trainings.filter((x) => x.status === 'fertig' && x.start < t.start).flatMap((x) => x.uebungen.filter((y) => y.id === u.id).map(R.besteMaxkraft)).filter((x) => x != null);
+  return alt.length > 0 && e > Math.max(...alt, R.besteMaxkraft(u) ?? 0) + 0.01;
+}
+
 async function satzFertig() {
   const t = aktuell(); const u = t.uebungen[offen]; const s = { ...entwurf(u), zeit: Date.now() };
   const f = pruefeSatz(s, u); if (f) { melde(f); return; }
   tonFrei();
+  const bestwert = !ansicht.bearbeiten && istBestwert(s, u, t);
   const vorher = u.entwurf; u.saetze.push(s); delete u.entwurf;
   if (!ansicht.bearbeiten) t.timer = s.warm ? null : { bis: Date.now() + pauseMittel(u) * 1000 };
   if (!await speichereTraining(t)) { u.saetze.pop(); u.entwurf = vorher; zeige(); return; }
   if (!s.warm && uebungFertig(u) && !ansicht.bearbeiten) { const n = t.uebungen.findIndex((x) => !uebungFertig(x)); offen = n === -1 ? null : n; if (n === -1) t.timer = null; }
   zeige(); if (offen != null) $('#offen')?.scrollIntoView({ block: 'nearest' });
+  if (bestwert) melde(`Neuer Bestwert: ${u.name}, ${satzText(s, u)}`);
 }
 
 async function ersetzen(u) {
@@ -308,11 +332,13 @@ function verlauf() {
 }
 function vTrainings() {
   const m = ansicht.monat ? new Date(`${ansicht.monat}-01T12:00:00`) : new Date(new Date().getFullYear(), new Date().getMonth(), 1, 12);
-  const f = fertige(); const tage = new Map(f.map((t) => [R.isoTag(new Date(t.start)), t]));
+  const f = S.trainings.filter((t) => t.status === 'fertig' || t.status === 'intervall').sort((a, b) => b.start - a.start);
+  // Gibt es an einem Tag beides, öffnet der Kalender das Krafttraining
+  const tage = new Map([...f].sort((a, b) => (a.status === 'fertig') - (b.status === 'fertig')).map((t) => [R.isoTag(new Date(t.start)), t]));
   const leer = (m.getDay() + 6) % 7; const n = new Date(m.getFullYear(), m.getMonth() + 1, 0).getDate(); const heuteTag = R.isoTag(new Date());
   return `<div class="monatkopf"><button data-a="monat" data-v="-1" aria-label="Voriger Monat">‹</button><b>${m.toLocaleDateString('de-AT', { month: 'long', year: 'numeric' })}</b><button data-a="monat" data-v="1" aria-label="Nächster Monat">›</button></div>
   <div class="monat">${['Mo', 'Di', 'Mi', 'Do', 'Fr', 'Sa', 'So'].map((x) => `<span class="wt">${x}</span>`).join('')}${'<span></span>'.repeat(leer)}${Array.from({ length: n }, (_, i) => { const k = R.isoTag(new Date(m.getFullYear(), m.getMonth(), i + 1)); const t = tage.get(k); return t ? `<button data-a="ansehen" data-v="${esc(t.id)}" aria-label="${i + 1}., ${esc(t.einheitName)}">${i + 1}</button>` : `<span class="${k === heuteTag ? 'heute' : ''}">${i + 1}</span>`; }).join('')}</div>
-  ${f.length ? `<ul class="liste">${f.slice(0, ansicht.alle ? undefined : 20).map((t) => `<li><span>${esc(t.einheitName)}<br><small class="leise">${esc(datum(t.start))} · Woche ${t.woche}</small></span><button data-a="ansehen" data-v="${esc(t.id)}" aria-label="${esc(t.einheitName)}, ${esc(datum(t.start))} öffnen">Öffnen</button></li>`).join('')}</ul>${f.length > 20 && !ansicht.alle ? '<button data-a="alle">Alle zeigen</button>' : ''}` : '<p class="leise">Nach dem ersten Training siehst du es hier.</p>'}`;
+  ${f.length ? `<ul class="liste">${f.slice(0, ansicht.alle ? undefined : 20).map((t) => `<li><span>${esc(t.einheitName)}<br><small class="leise">${esc(datum(t.start))} · ${t.status === 'intervall' ? `${minuten(t.ende - t.start)} min` : `Woche ${t.woche}`}</small></span><button data-a="ansehen" data-v="${esc(t.id)}" aria-label="${esc(t.einheitName)}, ${esc(datum(t.start))} öffnen">Öffnen</button></li>`).join('')}</ul>${f.length > 20 && !ansicht.alle ? '<button data-a="alle">Alle zeigen</button>' : ''}` : '<p class="leise">Nach dem ersten Training siehst du es hier.</p>'}`;
 }
 
 function diagramm(linie, punkte = [], einheit = 'kg', soll = []) {
@@ -777,7 +803,7 @@ function einstAnsicht() {
   <h3>Anzahl deiner Scheiben für die Langhantel</h3><p class="klein leise">Lässt du alles leer, rechnet die App mit Schritten von 2,5 kg.</p><div class="scheibenliste">${GROESSEN.map((g) => `<label><span>${z(g)} kg</span><input data-i="scheibe" data-v="${g}" inputmode="numeric" value="${e.scheiben.find((s) => s.kg === g)?.anzahl ?? ''}" placeholder="0"></label>`).join('')}</div>
   ${feld('khSprung', 'Kleinster Gewichtssprung einer Kurzhantel in kg', e.khSprung)}
   <h3>Bänder, stärkste Hilfe zuerst</h3>${e.baender.map((b, i) => `<div class="band"><input data-i="bandname" data-v="${i}" value="${esc(b.name)}" maxlength="40" aria-label="Name des Bands ${i + 1}"><button data-a="bandhoch" data-v="${i}" aria-label="${esc(b.name)} nach oben" ${i ? '' : 'disabled'}>↑</button><button data-a="bandrunter" data-v="${i}" aria-label="${esc(b.name)} nach unten" ${i < e.baender.length - 1 ? '' : 'disabled'}>↓</button><button class="gefahr" data-a="bandweg" data-v="${i}" aria-label="${esc(b.name)} löschen">×</button></div>`).join('')}<button data-a="bandneu">Band hinzufügen</button>
-  <h2>Training</h2>${sch('ton', 'Ton am Ende der Pause')}${sch('vibration', 'Vibration am Ende der Pause')}${sch('wach', 'Bildschirm beim Training anlassen')}<p class="klein leise">Bei gesperrtem Bildschirm kommt kein Signal. Die Restzeit stimmt trotzdem, wenn du zurückkehrst. Auf dem iPhone gibt es keine Vibration.</p>
+  <h2>Training</h2>${sch('ton', 'Ton am Ende der Pause')}${sch('lautlos', 'Ton auch im Lautlos-Modus')}<button data-a="tontest">Ton testen</button><p class="klein leise">„Auch im Lautlos-Modus“ betrifft das iPhone. Laufende Musik kann dadurch anhalten. Ohne diese Einstellung bleibt der Ton stumm, solange das iPhone auf lautlos steht.</p>${sch('vibration', 'Vibration am Ende der Pause')}${sch('wach', 'Bildschirm beim Training anlassen')}<p class="klein leise">Bei gesperrtem Bildschirm kommt kein Signal. Die Restzeit stimmt trotzdem, wenn du zurückkehrst. Auf dem iPhone gibt es keine Vibration.</p>
   <h3>Design</h3>${waehler('design', 'Design', e.design, [['dunkel', 'Dunkel'], ['hell', 'Hell']])}
   <h2>Körper</h2><p class="klein leise">Freiwillig. Bleibt auf diesem Gerät.</p>${feld('groesse', 'Größe in cm', e.groesse)}${feld('startgewicht', 'Startgewicht in kg', e.startgewicht)}${feld('eiweiss', 'Eiweißziel in g pro Tag', e.eiweiss)}${e.startgewicht ? `<p class="klein leise">Orientierung aus dem Plan: ${z(e.startgewicht * 1.54, 0)} bis ${z(e.startgewicht * 2.2, 0)} g.</p>` : ''}
   <h2>Sicherung</h2><p>${e.letzterExport ? `Letzte Sicherung: ${esc(datum(e.letzterExport, { day: 'numeric', month: 'long', year: 'numeric' }))}.` : 'Noch keine Sicherung.'} ${dauerhaft === true ? 'Der Browser hat dauerhaften Speicher zugesagt.' : 'Der Browser sichert den Speicher nicht dauerhaft zu. Sichere regelmäßig.'}</p><div class="reihe"><button data-a="export">Sicherung speichern</button><button data-a="import">Sicherung laden</button><button data-a="csv">Tabelle für Excel</button></div><input type="file" id="datei" accept=".json,application/json" hidden>
@@ -841,22 +867,146 @@ async function programmSetzen() {
 // ---------- Pausentimer, Ton, Bildschirm ----------
 
 let audio; let sperre; let gemeldet = null;
-function tonFrei() { if (!einst().ton) return; try { audio ||= new (window.AudioContext || window.webkitAudioContext)(); audio.resume(); } catch { /* kein Ton verfügbar */ } }
+let audioAlt = false; // Die App war im Hintergrund. iOS gibt danach oft keinen Ton mehr aus.
+/** Muss aus einer Berührung heraus laufen, sonst lässt der Browser keinen Ton zu. */
+function tonFrei() {
+  if (!einst().ton) return;
+  try {
+    // Ohne „playback“ schaltet das iPhone den Ton im Lautlos-Modus stumm
+    if (navigator.audioSession) navigator.audioSession.type = einst().lautlos ? 'playback' : 'transient';
+    if (audio && (audioAlt || audio.state === 'closed')) { audio.close().catch(() => {}); audio = null; }
+    audioAlt = false;
+    audio ||= new (window.AudioContext || window.webkitAudioContext)();
+    audio.resume().catch(() => {});
+  } catch { /* kein Ton verfügbar */ }
+}
+/** Spielt Töne aus [Abstand in s, Höhe in Hz, Dauer in s]. */
+async function toene(liste) {
+  if (!einst().ton || !audio) return;
+  try {
+    if (audio.state !== 'running') await Promise.race([audio.resume(), new Promise((ok) => setTimeout(ok, 500))]);
+    if (audio.state !== 'running') return;
+    for (const [v, hz, s] of liste) {
+      const o = audio.createOscillator(); const g = audio.createGain(); const an = audio.currentTime + v;
+      o.frequency.value = hz; g.gain.setValueAtTime(0.5, an); g.gain.setValueAtTime(0.5, an + s * 0.6); g.gain.exponentialRampToValueAtTime(0.001, an + s);
+      o.connect(g).connect(audio.destination); o.start(an); o.stop(an + s + 0.02);
+    }
+  } catch { /* kein Ton verfügbar */ }
+}
 function signal() {
   if (einst().vibration) navigator.vibrate?.([200, 100, 200]);
-  if (einst().ton && audio?.state === 'running') [0, 0.25, 0.5].forEach((v) => { const o = audio.createOscillator(); const g = audio.createGain(); o.frequency.value = 880; g.gain.setValueAtTime(0.25, audio.currentTime + v); g.gain.exponentialRampToValueAtTime(0.001, audio.currentTime + v + 0.18); o.connect(g).connect(audio.destination); o.start(audio.currentTime + v); o.stop(audio.currentTime + v + 0.2); });
+  toene([[0, 880, 0.18], [0.25, 880, 0.18], [0.5, 1175, 0.4]]);
 }
 function timerZeigen() {
   const t = laufend(); const el = $('#timer'); const an = Boolean(t?.timer && ansicht.training === t.id && !ansicht.abschluss);
+  const rest = t?.timer ? Math.ceil((t.timer.bis - Date.now()) / 1000) : null;
+  // Das Signal kommt auch, wenn gerade ein anderer Bereich offen ist
+  if (rest != null && rest <= 0 && gemeldet !== t.timer.bis) { gemeldet = t.timer.bis; if (rest > -5) signal(); }
   el.hidden = !an; $('#main').classList.toggle('mit-timer', an); if (!an) return;
-  const rest = Math.ceil((t.timer.bis - Date.now()) / 1000); const vorbei = rest <= 0; const art = vorbei ? 'v' : 'l';
+  const vorbei = rest <= 0; const art = vorbei ? 'v' : 'l';
   if (el.dataset.art !== art || !el.firstChild) { el.dataset.art = art; el.classList.toggle('vorbei', vorbei); el.innerHTML = vorbei ? '<div><b role="status">Pause vorbei</b><button data-a="tweg">OK</button></div>' : '<div><b role="timer" aria-label="Restliche Pause"></b><button data-a="tzeit" data-v="-15">−15 s</button><button data-a="tzeit" data-v="15">+15 s</button><button data-a="tweg">Weiter</button></div>'; }
   if (!vorbei) el.querySelector('b').textContent = `${Math.floor(rest / 60)}:${String(rest % 60).padStart(2, '0')}`;
-  else if (gemeldet !== t.timer.bis) { gemeldet = t.timer.bis; if (rest > -5) signal(); }
 }
 async function wachHalten() {
-  const soll = Boolean(laufend() && ansicht.training && !ansicht.bearbeiten && einst().wach && document.visibilityState === 'visible');
+  const soll = Boolean((iv || (laufend() && ansicht.training && !ansicht.bearbeiten)) && einst().wach && document.visibilityState === 'visible');
   try { if (soll && (!sperre || sperre.released)) sperre = await navigator.wakeLock?.request('screen'); else if (!soll && sperre) { await sperre.release(); sperre = null; } } catch { /* nicht unterstützt oder Akku schwach */ }
+}
+
+// ---------- Intervalltraining ----------
+
+let iv = null; // { teile, conf, start, vorbei, seit, ton }
+const ivConf = () => einst().intervall || I.STANDARD_INTERVALL;
+const ivAbgelaufen = () => iv.vorbei + (iv.seit ? Date.now() - iv.seit : 0);
+const uhr = (s) => `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
+async function ivSetzen(neu) { einst().intervall = { ...structuredClone(ivConf()), ...neu }; await speichereEinst(); zeige(); }
+
+function ivEinstellen() {
+  const c = ivConf(); const alle = [...I.UEBUNGEN, ...c.eigene];
+  const stufe = (k, name, klein) => `<div class="stufe"><label for="iv-${k}">${name}<small>${klein}</small></label><button data-a="ivMinus" data-v="${k}" aria-label="${name} weniger">−</button><input id="iv-${k}" data-i="ivz" data-v="${k}" inputmode="numeric" autocomplete="off" value="${c[k]}"><button data-a="ivPlus" data-v="${k}" aria-label="${name} mehr">+</button></div>`;
+  return `<button class="text" data-a="tab" data-v="heute">Zurück</button><h1>Intervalltraining</h1>
+  <p>Dauer etwa ${uhr(I.gesamt(I.abschnitte(c)))} min, davon ${I.VORLAUF} s zum Bereitmachen.</p>
+  ${waehler('ivVorlage', 'Sekunden Belastung und Pause', `${c.aktiv}-${c.pause}`, I.VORLAGEN.map(([a, p]) => [`${a}-${p}`, `${a} / ${p}`]))}
+  ${stufe('aktiv', 'Aktiv', 'Sekunden')}${stufe('pause', 'Pause', 'Sekunden')}${stufe('runden', 'Runden', '')}${c.uebungen.length > 1 ? stufe('rundenpause', 'Zwischen Runden', 'Sekunden') : ''}
+  <button class="haupt" data-a="ivStart">Starten</button>
+  <h2>Übungen je Runde</h2><p class="klein leise">Ohne Auswahl läuft nur der Timer. Dann ist jede Runde ein Intervall.</p>
+  ${alle.map((n, i) => `<div class="ivzeile"><label class="schalter"><span>${esc(n)}</span><input type="checkbox" data-i="ivu" data-v="${esc(n)}" ${c.uebungen.includes(n) ? 'checked' : ''}></label>${i >= I.UEBUNGEN.length ? `<button class="gefahr" data-a="ivEigenWeg" data-v="${i - I.UEBUNGEN.length}" aria-label="${esc(n)} löschen">×</button>` : ''}</div>`).join('')}
+  <button data-a="ivNeu">Eigene Übung hinzufügen</button>`;
+}
+async function ivNeu() {
+  const w = await frage('Eigene Übung', '<label class="feld"><span>Name</span><input id="ivn" maxlength="80"></label>', [['ja', 'Hinzufügen', 'haupt'], ['nein', 'Abbrechen']]);
+  const n = $('#ivn')?.value.trim(); if (w !== 'ja' || !n) return;
+  const c = ivConf(); if ([...I.UEBUNGEN, ...c.eigene].includes(n)) { melde('Diese Übung gibt es schon.'); return; }
+  if (c.eigene.length >= 20) { melde('Mehr als 20 eigene Übungen gehen nicht.'); return; }
+  await ivSetzen({ eigene: [...c.eigene, n], uebungen: [...c.uebungen, n] });
+}
+
+function ivStart() {
+  if (laufend()) { melde('Beende zuerst das laufende Training.'); return; }
+  const c = structuredClone(ivConf()); tonFrei();
+  // Reihenfolge wie in der Liste, nicht wie angetippt
+  c.uebungen = [...I.UEBUNGEN, ...c.eigene].filter((n) => c.uebungen.includes(n));
+  iv = { teile: I.abschnitte(c), conf: c, start: Date.now(), vorbei: 0, seit: Date.now(), ton: null };
+  ansicht = { tab: 'heute' }; wachHalten(); zeige(true);
+}
+const ivLaufAnsicht = () => `<div class="iv" id="iv"><p class="kopfzeile" id="ivrunde"></p><h1 id="ivart"></h1><p class="ivuhr" id="ivuhr" role="timer"></p><p class="ivname" id="ivname"></p><p class="leise" id="ivdanach"></p><progress id="ivfort" max="100" value="0" aria-label="Fortschritt"></progress><p class="klein leise" id="ivrest"></p>
+  <button class="haupt" data-a="ivPause" id="ivpause"></button><div class="reihe"><button data-a="ivZurueck">Zurück</button><button data-a="ivVor">Weiter</button></div><button class="text gefahr" data-a="ivEnde">Beenden</button></div>`;
+const IV_ART = { vor: 'Mach dich bereit', aktiv: 'Los', pause: 'Pause', rundenpause: 'Rundenpause' };
+
+function ivTakt() {
+  if (!iv || !$('#iv')) return;
+  const ms = ivAbgelaufen(); const st = I.stelle(iv.teile, ms);
+  if (!st) { ivFertig(); return; }
+  const a = iv.teile[st.i]; const naechster = iv.teile.slice(st.i + 1).find((x) => x.art === 'aktiv');
+  const setze = (id, t) => { const el = $(id); if (el.textContent !== t) el.textContent = t; };
+  $('#iv').dataset.art = a.art;
+  setze('#ivrunde', `Runde ${a.runde} von ${iv.conf.runden}${iv.conf.uebungen.length > 1 ? ` · Übung ${a.nr} von ${iv.conf.uebungen.length}` : ''}`);
+  setze('#ivart', iv.seit ? IV_ART[a.art] : 'Angehalten');
+  setze('#ivuhr', uhr(st.rest));
+  setze('#ivname', a.art === 'aktiv' ? a.name : a.name ? `Gleich: ${a.name}` : '');
+  setze('#ivdanach', a.art === 'aktiv' ? (naechster ? (naechster.name ? `Danach: ${naechster.name}` : '') : 'Letztes Intervall') : '');
+  $('#ivfort').value = Math.round(ms / (I.gesamt(iv.teile) * 10));
+  setze('#ivrest', `Noch ${uhr(Math.ceil(I.gesamt(iv.teile) - ms / 1000))} min`);
+  setze('#ivpause', iv.seit ? 'Anhalten' : 'Fortsetzen');
+  if (!iv.seit) return;
+  // Jeder Ton genau einmal: Beginn eines Abschnitts und die letzten drei Sekunden
+  const neu = iv.abschnitt !== st.i; const marke = `${st.i}:${st.rest}`;
+  if (neu) {
+    iv.abschnitt = st.i;
+    if (a.art === 'aktiv') { toene([[0, 1175, 0.5]]); if (einst().vibration) navigator.vibrate?.(400); } else if (a.art !== 'vor') { toene([[0, 590, 0.5]]); if (einst().vibration) navigator.vibrate?.([150, 100, 150]); }
+  } else if (st.rest <= 3 && iv.ton !== marke) toene([[0, 880, 0.12]]);
+  iv.ton = marke;
+}
+function ivAnhalten() { iv.vorbei = ivAbgelaufen(); iv.seit = null; ivTakt(); }
+function ivSprung(r) {
+  const ms = ivAbgelaufen(); const i = I.stelle(iv.teile, ms)?.i ?? 0;
+  // „Zurück“ springt zuerst an den Anfang des Abschnitts, in den ersten zwei Sekunden zum vorigen
+  const ziel = r > 0 ? i + 1 : ms - I.beginn(iv.teile, i) > 2000 ? i : Math.max(0, i - 1);
+  iv.vorbei = I.beginn(iv.teile, ziel); if (iv.seit) iv.seit = Date.now(); iv.abschnitt = null; ivTakt();
+}
+function ivEintrag(ms) {
+  const p = S.programm; const j = Date.now(); const { aktiv, pause, runden, rundenpause, uebungen } = iv.conf;
+  return { id: neueId(), start: iv.start, ende: j, status: 'intervall', einheit: 'intervall', einheitName: 'Intervalltraining', woche: R.wochenNummer(p), wid: p.wid, blockId: p.blockId, uebungen: [], intervall: { aktiv, pause, runden, rundenpause, uebungen, aktivZeit: I.aktivZeit(iv.teile, ms) }, geaendert: j };
+}
+async function ivSpeichern(ms) {
+  const t = ivEintrag(ms); iv = null; wachHalten();
+  if (await sicher(DB.trainingSpeichern(t))) { S.trainings.push(t); ansicht = { tab: 'heute', ivFertig: true, ivEintrag: t.id }; } else ansicht = { tab: 'heute' };
+  zeige(true);
+}
+function ivFertig() { const ms = I.gesamt(iv.teile) * 1000; toene([[0, 880, 0.18], [0.25, 1047, 0.18], [0.5, 1319, 0.6]]); if (einst().vibration) navigator.vibrate?.([200, 100, 200, 100, 400]); return ivSpeichern(ms); }
+async function ivEnde() {
+  if (iv.seit) ivAnhalten();
+  const ms = iv.vorbei; const etwas = I.aktivZeit(iv.teile, ms) > 0;
+  const w = await frage('Intervalltraining beenden?', etwas ? '<p>Du kannst den Stand bis hierher speichern.</p>' : '', [['nein', 'Weiter trainieren', 'haupt'], ...(etwas ? [['speichern', 'Beenden und speichern']] : []), ['weg', etwas ? 'Verwerfen' : 'Beenden', 'gefahr']]);
+  if (w === 'speichern') return ivSpeichern(ms);
+  if (w === 'weg') { iv = null; ansicht = { tab: 'heute' }; wachHalten(); zeige(true); }
+}
+function ivEintragAnsicht() {
+  const t = S.trainings.find((x) => x.id === ansicht.ivEintrag); const x = t.intervall;
+  return `<p class="kopfzeile">${ansicht.ivFertig ? 'Gespeichert' : esc(datum(t.start, { day: 'numeric', month: 'long', year: 'numeric' }))}</p><h1>Intervalltraining</h1>
+  <div class="zahlen"><div><b>${minuten(t.ende - t.start)}</b><span>Minuten</span></div><div><b>${uhr(x.aktivZeit)}</b><span>Belastung</span></div><div><b>${x.aktiv} / ${x.pause}</b><span>Aktiv / Pause, s</span></div></div>
+  <p class="leise">Eingestellt: ${x.runden} ${x.runden === 1 ? 'Runde' : 'Runden'}. Dein Trainingsplan bleibt davon unberührt.</p>
+  ${x.uebungen.length ? `<ul class="liste">${x.uebungen.map((n) => `<li><span>${esc(n)}</span></li>`).join('')}</ul>` : ''}
+  ${ansicht.ivFertig ? '<button class="haupt" data-a="tab" data-v="heute">Fertig</button>' : '<button class="haupt" data-a="tab" data-v="verlauf">Zurück</button><button class="text gefahr" data-a="ivLoeschen">Eintrag löschen</button>'}`;
 }
 
 // ---------- Anzeige und Ereignisse ----------
@@ -865,13 +1015,28 @@ const design = () => { document.documentElement.dataset.design = einst().design 
 function zeige(oben = false) {
   fotoURLs.splice(0).forEach((url) => URL.revokeObjectURL(url));
   const t = ansicht.training && aktuell(); let h;
-  if (t && ansicht.abschluss) h = abschlussAnsicht(t); else if (t) h = trainingAnsicht(t); else if (ansicht.kater) h = katerAnsicht(); else if (ansicht.danach) h = danachAnsicht(); else h = { heute, verlauf, plan: planAnsicht, einst: einstAnsicht }[ansicht.tab]();
-  const y = scrollY; $('#main').innerHTML = h; $('#nav').hidden = false;
+  if (t && ansicht.abschluss) h = abschlussAnsicht(t); else if (t) h = trainingAnsicht(t); else if (ansicht.kater) h = katerAnsicht(); else if (ansicht.danach) h = danachAnsicht(); else if (iv) h = ivLaufAnsicht(); else if (ansicht.ivFertig || ansicht.ivEintrag) h = ivEintragAnsicht(); else if (ansicht.intervall) h = ivEinstellen(); else h = { heute, verlauf, plan: planAnsicht, einst: einstAnsicht }[ansicht.tab]();
+  const y = scrollY; $('#main').innerHTML = h; $('#nav').hidden = Boolean(iv);
   document.querySelectorAll('nav button').forEach((b) => { if (b.dataset.v === ansicht.tab) b.setAttribute('aria-current', 'page'); else b.removeAttribute('aria-current'); });
-  timerZeigen(); scrollTo(0, oben ? 0 : y); if (oben) $('#main').focus({ preventScroll: true });
+  timerZeigen(); ivTakt(); scrollTo(0, oben ? 0 : y); if (oben) $('#main').focus({ preventScroll: true });
 }
 
 const aktionen = {
+  intervall() { ansicht = { tab: 'heute', intervall: true }; zeige(true); },
+  ivVorlage(v) { const [aktiv, pause] = v.split('-').map(Number); return ivSetzen({ aktiv, pause }); },
+  ivPlus: (k) => ivSetzen({ [k]: I.begrenze(k, ivConf()[k] + (k === 'runden' ? 1 : 5)) }),
+  ivMinus: (k) => ivSetzen({ [k]: I.begrenze(k, ivConf()[k] - (k === 'runden' ? 1 : 5)) }),
+  ivNeu, ivStart,
+  ivEigenWeg: (v) => { const n = ivConf().eigene[Number(v)]; return ivSetzen({ eigene: ivConf().eigene.filter((x) => x !== n), uebungen: ivConf().uebungen.filter((x) => x !== n) }); },
+  ivPause() { if (iv.seit) ivAnhalten(); else { tonFrei(); iv.seit = Date.now(); iv.ton = null; } ivTakt(); },
+  ivVor: () => ivSprung(1), ivZurueck: () => ivSprung(-1), ivEnde,
+  async tontest() { if (!einst().ton) { melde('Der Ton ist ausgeschaltet.'); return; } tonFrei(); await toene([[0, 880, 0.18], [0.25, 880, 0.18], [0.5, 1175, 0.4]]); },
+  async wielm() {
+    const t = aktuell(); const u = t.uebungen[offen]; const alt = letztesMal(u, t); if (!alt) return;
+    const { s } = satzVomLetztenMal(alt, R.arbeitssaetze(u).length + 1);
+    u.entwurf = { kg: s.kg ?? null, band: s.band ?? null, wdh: s.wdh, res: s.res ?? u.reserve[0], warm: false };
+    await speichereTraining(t); zeige();
+  },
   async tab(v) { if (ansicht.bearbeiten && ansicht.training) await editFertig(); ansicht = { tab: v }; wachHalten(); zeige(true); },
   start: (v) => starten(v),
   einheit(v) { ansicht.einheit = v; zeige(); },
@@ -900,7 +1065,8 @@ const aktionen = {
   async leistung(v, k) { const t = aktuell(); t.leistungManuell = { ...t.leistungManuell, [k]: v }; await speichereTraining(t); zeige(); },
   sub(v) { ansicht = { tab: 'verlauf', sub: v }; zeige(); }, alle() { ansicht.alle = true; zeige(); },
   monat(v) { const m = ansicht.monat ? new Date(`${ansicht.monat}-01T12:00:00`) : new Date(new Date().getFullYear(), new Date().getMonth(), 1, 12); m.setMonth(m.getMonth() + Number(v)); ansicht.monat = R.isoTag(m).slice(0, 7); zeige(); },
-  ansehen: (v) => oeffneTraining(S.trainings.find((t) => t.id === v), true),
+  ansehen(v) { const t = S.trainings.find((x) => x.id === v); if (t.status !== 'intervall') return oeffneTraining(t, true); ansicht = { tab: 'verlauf', ivEintrag: v }; zeige(true); },
+  async ivLoeschen() { const id = ansicht.ivEintrag; if (await frage('Eintrag löschen?', '', [['nein', 'Behalten', 'haupt'], ['ja', 'Löschen', 'gefahr']]) === 'ja' && await sicher(DB.trainingLoeschen(id))) { S.trainings = S.trainings.filter((t) => t.id !== id); ansicht = { tab: 'verlauf' }; zeige(true); } },
   async editfertig() { await editFertig(); ansicht = { tab: 'verlauf' }; zeige(true); },
   async loeschen() { if (await frage('Training löschen?', '<p>Das lässt sich nicht rückgängig machen. Deine aktuelle Woche bleibt, wie sie ist.</p>', [['nein', 'Behalten', 'haupt'], ['ja', 'Löschen', 'gefahr']]) !== 'ja') return; const id = ansicht.training; if (await sicher(DB.trainingLoeschen(id))) { S.trainings = S.trainings.filter((t) => t.id !== id); ansicht = { tab: 'verlauf' }; zeige(true); } },
   async gewicht() { const kg = leseZahl($('#gk').value); const d = $('#gd').value; if (!(kg >= 20 && kg <= 400) || !d) { melde('Trag Datum und ein Gewicht zwischen 20 und 400 kg ein.'); return; } const x = { datum: d, kg, geaendert: Date.now() }; if (await sicher(DB.gewichtSpeichern(x))) { S.gewichte = [...S.gewichte.filter((g) => g.datum !== d), x]; melde('Eingetragen'); zeige(); } },
@@ -945,6 +1111,8 @@ async function editFertig() {
   t.uebungen.forEach((u) => { delete u.entwurf; u.saetze = u.saetze.filter((s) => !pruefeSatz(s, u)); }); t.leistung = R.leistungenTraining(t, S.trainings); await speichereTraining(t);
 }
 
+// Nach einem Neustart der App mitten in der Pause: erste Berührung schaltet den Ton wieder frei
+document.addEventListener('click', () => { if (S && (iv?.seit || laufend()?.timer) && (!audio || audioAlt || audio.state !== 'running')) tonFrei(); });
 document.addEventListener('click', (e) => { const b = e.target.closest('[data-a]'); if (b && !b.disabled) aktionen[b.dataset.a]?.(b.dataset.v, b.dataset.k); });
 document.addEventListener('focusin', (e) => { if (e.target.matches('.stufe input')) setTimeout(() => e.target.select(), 0); });
 document.addEventListener('input', (e) => {
@@ -959,6 +1127,8 @@ document.addEventListener('change', async (e) => {
     finally { el.value = ''; }
   }
   if (el.id === 'datei' && el.files[0]) { const f = el.files[0]; el.value = ''; await importieren(f); }
+  if (k === 'ivz') { const n = leseZahl(el.value); if (n == null || Number.isNaN(n)) { melde('Trag eine gültige Zahl ein.'); zeige(); return; } await ivSetzen({ [v]: I.begrenze(v, n) }); }
+  if (k === 'ivu') await ivSetzen({ uebungen: el.checked ? [...ivConf().uebungen, v] : ivConf().uebungen.filter((x) => x !== v) });
   if (k === 'warm') { setzeWert('warm', el.checked); zeige(); }
   if (k === 'band') setzeWert('band', el.value || null);
   if (k === 'uebung') { ansicht.uebung = el.value; zeige(); }
@@ -969,8 +1139,12 @@ document.addEventListener('change', async (e) => {
   if (k === 'scheibe') { const n = leseZahl(el.value) ?? 0; if (!Number.isInteger(n) || n > 40) { melde('Trag eine ganze Zahl bis 40 ein.'); el.value = ''; return; } const kg = Number(v); einst().scheiben = einst().scheiben.filter((s) => s.kg !== kg); if (n) einst().scheiben.push({ kg, anzahl: n }); if (n % 2) melde('Es zählen nur Paare, weil beide Seiten gleich schwer sein müssen.'); await speichereEinst(); }
   if (k === 'bandname') { einst().baender[Number(v)].name = el.value.trim() || `Band ${Number(v) + 1}`; await speichereEinst(); }
 });
-document.addEventListener('visibilitychange', () => { wachHalten(); timerZeigen(); });
+document.addEventListener('visibilitychange', () => {
+  // Im Hintergrund gibt es keine Töne, deshalb hält das Intervalltraining an
+  if (document.visibilityState === 'hidden') { audioAlt = true; if (iv?.seit) ivAnhalten(); }
+  wachHalten(); timerZeigen(); });
 setInterval(timerZeigen, 250);
+setInterval(ivTakt, 100);
 
 // ---------- Offline und Aktualisierung ----------
 

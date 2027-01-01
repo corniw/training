@@ -1,5 +1,7 @@
 // Regeln für Programmablauf und Vorschläge. Reine Funktionen, kein Bezug zur Oberfläche.
 
+import { pruefeIntervall } from './intervall.js';
+
 export const DELOAD_POS = 5;
 
 // ---------- Programm ----------
@@ -466,10 +468,11 @@ export function kalorienAnpassung(profil, gewichte, kcal, heute = isoTag(new Dat
   return neu === kcal ? null : { kcal: neu, tempo };
 }
 
-export const FORMAT = 3;
+export const FORMAT = 4;
 const MIGRATIONEN = {
   1: (d) => ({ ...d, format: 2, planAenderungen: [] }),
   2: (d) => ({ ...d, format: 3, ziele: [] }),
+  3: (d) => ({ ...d, format: 4 }), // neu: Einträge mit Status 'intervall'
 };
 
 export const ZIEL_ARTEN = {
@@ -576,6 +579,7 @@ export function migrieren(d) {
 
 const zahl = (x, min, max) => typeof x === 'number' && Number.isFinite(x) && x >= min && x <= max;
 const text = (x, max = 300) => typeof x === 'string' && x.length <= max;
+const intervallOk = (x) => x && zahl(x.aktiv, 1, 600) && zahl(x.pause, 0, 600) && zahl(x.runden, 1, 50) && zahl(x.aktivZeit, 0, 1e6) && Array.isArray(x.uebungen) && x.uebungen.every((n) => text(n, 80));
 const paar = (x) => Array.isArray(x) && x.length === 2 && x.every((n) => zahl(n, 0, 10000));
 
 /** Prüft eine Importdatei. Wirft einen Fehler mit verständlichem Text. */
@@ -593,7 +597,7 @@ export function pruefeImport(roh, originalPlan) {
   const ids = new Set();
   for (const t of d.trainings) {
     const ok = t && text(t.id, 80) && !ids.has(t.id) && zahl(t.start, 0, 9e15) && (t.ende == null || zahl(t.ende, 0, 9e15)) && text(t.einheit, 40) && text(t.einheitName, 80)
-      && ['laufend', 'fertig', 'uebersprungen'].includes(t.status) && zahl(t.wid, 0, 1e6) && zahl(t.blockId, 0, 1e6) && zahl(t.woche, 1, 1e4) && Array.isArray(t.uebungen)
+      && ['laufend', 'fertig', 'uebersprungen', 'intervall'].includes(t.status) && (t.status !== 'intervall' || intervallOk(t.intervall)) && zahl(t.wid, 0, 1e6) && zahl(t.blockId, 0, 1e6) && zahl(t.woche, 1, 1e4) && Array.isArray(t.uebungen)
       && t.uebungen.every((u) => u && text(u.id, 120) && text(u.name, 120) && text(u.muskel, 60) && text(u.geraet, 40) && paar(u.wdh) && paar(u.reserve) && paar(u.pause) && zahl(u.soll, 0, 50)
         && (u.notiz == null || text(u.notiz, 2000)) && Array.isArray(u.saetze)
         && u.saetze.every((s) => s && zahl(s.wdh, 0, 1000) && (s.kg == null || zahl(s.kg, 0, 1000)) && (s.res == null || zahl(s.res, 0, 50)) && (s.band == null || text(s.band, 80))));
@@ -608,6 +612,7 @@ export function pruefeImport(roh, originalPlan) {
   const e = d.einstellungen;
   if (!e || typeof e !== 'object' || !zahl(e.stange, 0, 100) || !Array.isArray(e.scheiben) || !e.scheiben.every((s) => s && zahl(s.kg, 0, 100) && zahl(s.anzahl, 0, 100))
     || !Array.isArray(e.baender) || !e.baender.every((b) => b && text(b.id, 80) && text(b.name, 80))) nein('Die Einstellungen in der Sicherung sind beschädigt. Es wurde nichts geändert.');
+  if (e.intervall != null && !pruefeIntervall(e.intervall)) nein('Die Einstellungen für das Intervalltraining in der Sicherung sind beschädigt.');
   if (e.ernaehrung != null && !pruefeErnaehrung(e.ernaehrung)) nein('Die Ernährungseinstellungen in der Sicherung sind beschädigt.');
   return d;
 }
@@ -624,7 +629,7 @@ export function zusammenfuehren(hier, neu) {
   // Höchstens ein offenes Training behalten: das auf diesem Gerät, sonst das neueste
   const bleibt = laufend.find((t) => hier.trainings.some((x) => x.id === t.id)) || laufend[0];
   trainings = trainings.filter((t) => t.status !== 'laufend' || t === bleibt);
-  const letzter = (d) => Math.max(0, ...d.trainings.map((t) => t.start));
+  const letzter = (d) => Math.max(0, ...d.trainings.filter((t) => t.status !== 'intervall').map((t) => t.start));
   const neuer = letzter(neu) > letzter(hier) ? neu : hier;
   const baender = [...hier.einstellungen.baender];
   for (const b of neu.einstellungen.baender) if (!baender.some((x) => x.id === b.id)) baender.push(b);

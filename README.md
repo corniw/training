@@ -34,6 +34,7 @@ Sicherungen enthalten persönliche Daten. Nicht in dieses Repository hochladen.
 | --- | --- |
 | `trainingsplan.json` | Plan mit Übungen, Sätzen und Richtwerten |
 | `regeln.js` | Programmablauf und Vorschläge |
+| `intervall.js` | Ablauf des Intervalltrainings |
 | `speicher.js` | Speicherung auf dem Gerät |
 | `app.js`, `style.css`, `index.html` | Oberfläche |
 | `sw.js`, `manifest.webmanifest`, `icon-*.png` | Offline-Betrieb und Installation |
