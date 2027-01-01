@@ -62,28 +62,37 @@ function dauer(id) {
 }
 const blockName = (p) => `Block ${p.runde + 1}`;
 
+/** Fortschritt als Balken: 'da', 'jetzt' oder '' je Abschnitt. */
+const balken = (teile, text) => `<div class="balken" role="img" aria-label="${esc(text)}">${teile.map((x) => `<i class="${x}"></i>`).join('')}</div>`;
+
+/** Zwei Angaben in einer Zeile, eine links und eine rechts. */
+const zeile2 = (links, rechts) => `<p class="zeile2"><span>${links}</span>${rechts ? `<span>${rechts}</span>` : ''}</p>`;
+/** Beschriftete Werte nebeneinander. Leere Einträge fallen weg. */
+const werte = (liste) => `<dl class="werte">${liste.filter(Boolean).map(([name, wert]) => `<div><dt>${name}</dt><dd>${wert}</dd></div>`).join('')}</dl>`;
+
 function heute() {
   const t = laufend(); const p = S.programm;
   if (t) {
     const n = t.uebungen.reduce((a, u) => a + R.arbeitssaetze(u).length, 0); const g = t.uebungen.reduce((a, u) => a + (u.ausgelassen ? 0 : u.soll), 0);
-    return `<p class="kopfzeile">Angefangen ${esc(datum(t.start))}</p><h1>${esc(t.einheitName)}</h1><p>${n} von ${g} Sätzen erledigt.</p><button class="haupt" data-a="fortsetzen">Fortsetzen</button><button class="text gefahr" data-a="verwerfen">Training verwerfen</button>`;
+    return `<header class="held"><p>Angefangen ${esc(datum(t.start))}</p>${balken(t.uebungen.map((u) => (uebungFertig(u) ? 'da' : '')), `${t.uebungen.filter(uebungFertig).length} von ${t.uebungen.length} Übungen fertig`)}<h1>${esc(t.einheitName)}</h1><p>${n} von ${g} Sätzen erledigt</p><button class="haupt" data-a="fortsetzen">Fortsetzen</button></header>
+    <ul class="liste">${t.uebungen.map((u) => `<li><span>${esc(u.name)}</span><span class="rechts">${uebungStand(u)}</span></li>`).join('')}</ul><button class="text gefahr" data-a="verwerfen">Training verwerfen</button>`;
   }
   const id = ansicht.einheit && !p.erledigt.includes(ansicht.einheit) ? ansicht.einheit : R.naechsteEinheit(plan, p);
-  const e = einheitPlan(id); const v = satzVorschau(id);
+  const e = einheitPlan(id); const v = satzVorschau(id); const alle = plan.einheiten_reihenfolge;
   const res = plan.zielreserve_je_woche[R.reserveWoche(p)];
   const saetze = Object.values(v).reduce((n, x) => n + x.soll, 0);
   const heuteFertig = fertige()[0] && R.isoTag(new Date(fertige()[0].start)) === R.isoTag(new Date());
-  return `${hinweise()}
-  <p class="kopfzeile">Woche ${R.wochenNummer(p)} · ${blockName(p)}${R.istDeload(p) ? ' · Erholungswoche' : ''}</p>
-  <h1>${esc(e.name)}</h1>
+  const woche = `${p.erledigt.length} von ${alle.length} erledigt`;
+  return `<header class="held">${zeile2(`Woche ${R.wochenNummer(p)}${R.istDeload(p) ? ', Erholung' : ''}`, woche)}
+  ${balken(alle.map((x) => (p.erledigt.includes(x) ? 'da' : x === id ? 'jetzt' : '')), woche)}
+  <h1>${esc(e.name)}</h1>${werte([['Sätze', saetze], ['Dauer', `etwa ${dauer(id)} min`], ['Reserve', bereich(res)]])}
+  <button class="haupt" data-a="start" data-v="${id}">Training starten</button></header>
+  ${hinweise()}
   ${heuteFertig ? '<p class="leise">Du hast heute schon trainiert. Das ist die nächste Einheit.</p>' : ''}
-  <div class="zahlen"><div><b>${bereich(res)}</b><span>Reserve</span></div><div><b>${saetze}</b><span>Sätze</span></div><div><b>${dauer(id)}</b><span>Minuten etwa</span></div></div>
-  <button class="haupt" data-a="start" data-v="${id}">Training starten</button>
-  <button class="breit" data-a="intervall">Intervalltraining ohne Geräte</button>
-  ${ernaehrungKurz()}
-  <ul class="liste">${e.uebungen.map((u) => `<li><span>${esc(u.name)}</span><span class="rechts">${v[u.id].soll} × ${bereich(u.wdh)}</span></li>`).join('')}</ul>
+  <h2>Übungen</h2><ul class="liste">${e.uebungen.map((u) => `<li><span>${esc(u.name)}</span><span class="rechts">${v[u.id].soll} × ${bereich(u.wdh)}</span></li>`).join('')}</ul>
+  <div class="duo"><button data-a="intervall">Intervalle<small>Ohne Geräte</small></button>${ernaehrungKurz()}</div>
   <h2>Diese Woche</h2>
-  <div class="woche">${plan.einheiten_reihenfolge.map((x) => { const da = p.erledigt.includes(x); return `<button data-a="einheit" data-v="${x}" aria-pressed="${x === id}" ${da ? 'disabled' : ''}>${esc(einheitPlan(x).name)}<small>${da ? 'erledigt' : x === R.naechsteEinheit(plan, p) ? 'als Nächstes' : 'offen'}</small></button>`; }).join('')}</div>
+  <div class="duo">${alle.map((x) => { const da = p.erledigt.includes(x); return `<button data-a="einheit" data-v="${x}" aria-pressed="${x === id}" ${da ? 'disabled' : ''}>${esc(einheitPlan(x).name)}<small class="${da ? 'gut' : ''}">${da ? '✓ erledigt' : x === R.naechsteEinheit(plan, p) ? 'als Nächstes' : 'offen'}</small></button>`; }).join('')}</div>
   <button class="text" data-a="ueberspringen" data-v="${id}">${esc(e.name)} überspringen</button>`;
 }
 
@@ -110,7 +119,7 @@ async function starten(id) {
 }
 const waehler = (aktion, schluessel, wert, werte) => `<div class="wahl" role="group" aria-label="${esc(schluessel)}">${werte.map(([w, t]) => `<button data-a="${aktion}" data-k="${esc(schluessel)}" data-v="${w}" aria-pressed="${w === wert}">${t}</button>`).join('')}</div>`;
 
-const katerAnsicht = () => `<p class="kopfzeile">${esc(einheitPlan(ansicht.fuer).name)}</p><h1>Muskelkater?</h1><p class="leise">Vom letzten Training dieses Muskels. Danach richtet sich, wie viele Sätze du machst.</p>
+const katerAnsicht = () => `<header class="held"><p>${esc(einheitPlan(ansicht.fuer).name)}</p><h1>Muskelkater?</h1><p>Vom letzten Training dieses Muskels. Danach richtet sich, wie viele Sätze du machst.</p></header>
   ${Object.entries(ansicht.kater).map(([m, w]) => `<h3>${esc(m)}</h3>${waehler('kater', m, w, [['keiner', 'Keiner'], ['weg', 'Rechtzeitig weg'], ['da', 'Noch da']])}`).join('')}
   <button class="haupt" data-a="los">Weiter zum Training</button><button class="text" data-a="abbrechen">Zurück</button>`;
 
@@ -138,11 +147,11 @@ const uebungFertig = (u) => u.ausgelassen || u.schmerz || R.arbeitssaetze(u).len
 
 // ---------- Training ----------
 
+/** Zum Beispiel „65 kg × 7“, „Grünes Band + 2,5 kg × 5“ oder „12 Wdh.“ */
 function satzText(s, u) {
-  const teile = [];
-  if (u.geraet === 'klimmzug') { teile.push(s.band ? bandName(s.band) : 'ohne Band'); if (s.kg) teile.push(`+${z(s.kg)} kg`); } else if (s.kg != null) teile.push(`${u.geraet === 'ohne_oder_zusatzgewicht' ? '+' : ''}${z(s.kg)} kg`);
-  teile.push(`${z(s.wdh)} Wdh.`);
-  return teile.join(' · ');
+  const kg = s.kg != null && (s.kg || u.geraet !== 'klimmzug') ? `${z(s.kg)} kg` : '';
+  const last = u.geraet === 'klimmzug' ? [s.band ? bandName(s.band) : 'ohne Band', kg].filter(Boolean).join(' + ') : kg && u.geraet === 'ohne_oder_zusatzgewicht' ? `+${kg}` : kg;
+  return !s.wdh ? last : last ? `${last} × ${z(s.wdh)}` : `${z(s.wdh)} Wdh.`;
 }
 function letztesMal(u, t) {
   const alle = S.trainings.filter((x) => x.status === 'fertig' && x.start < t.start).sort((a, b) => b.start - a.start);
@@ -170,10 +179,8 @@ function entwurf(u) {
 }
 function vorschlagText(u) {
   const g = u.vorschlag; if (!g) return '';
-  const w = [];
-  if (u.geraet === 'klimmzug') { if (g.wdh) w.push(g.band ? bandName(g.band) : 'ohne Band'); if (g.kg) w.push(`+${z(g.kg)} kg`); } else if (g.kg) w.push(`${u.geraet === 'ohne_oder_zusatzgewicht' ? '+' : ''}${z(g.kg)} kg`);
-  if (g.wdh) w.push(`${g.wdh} Wdh.`);
-  return `${w.length ? `<b>${esc(w.join(' · '))}</b>${g.schaetzung ? ' (Schätzung)' : ''}<br>` : ''}${esc(g.grund)}`;
+  const w = g.kg || g.wdh ? satzText({ kg: g.kg || null, band: g.band, wdh: g.wdh }, u) : '';
+  return `${w ? `Vorschlag: <b>${esc(w)}</b>${g.schaetzung ? ' (Schätzung)' : ''}<br>` : ''}${esc(g.grund)}`;
 }
 function scheibenText(kg, u) {
   if (u.geraet !== 'langhantel' || kg == null) return '';
@@ -183,36 +190,42 @@ function scheibenText(kg, u) {
   return einst().scheiben.length ? 'Mit deinen Scheiben nicht einstellbar' : kg === einst().stange ? 'Nur die Stange' : `Je Seite ${z((kg - einst().stange) / 2, 3)} kg`;
 }
 
+const uebungStand = (u) => (u.schmerz ? 'Schmerz' : u.ausgelassen ? 'ausgelassen' : `${R.arbeitssaetze(u).length} von ${u.soll}${uebungFertig(u) ? ' ✓' : ''}`);
+
 function trainingAnsicht(t) {
-  const b = ansicht.bearbeiten;
-  return `<p class="kopfzeile">Woche ${t.woche}${t.deload ? ' · Erholungswoche' : ''}${b ? ` · ${esc(datum(t.start, { day: 'numeric', month: 'long', year: 'numeric' }))}` : ''}</p><h1>${esc(t.einheitName)}</h1>
-  ${b ? `<label class="feld"><span>Datum</span><input type="date" data-i="tdatum" value="${R.isoTag(new Date(t.start))}" max="${R.isoTag(new Date())}"></label>` : ''}
-  ${t.uebungen.map((u, i) => uebungAnsicht(u, i, t)).join('')}
-  ${b ? '<button class="haupt" data-a="editfertig">Fertig</button><button class="text gefahr" data-a="loeschen">Training löschen</button>' : `<button class="${t.uebungen.every(uebungFertig) ? 'haupt' : ''} beenden" data-a="beenden">Training beenden</button>`}`;
+  const b = ansicht.bearbeiten; const u = offen == null ? null : t.uebungen[offen];
+  const tag = b ? esc(datum(t.start, { day: 'numeric', month: 'long', year: 'numeric' })) : `Woche ${t.woche}${t.deload ? ', Erholung' : ''}`;
+  const fertig = t.uebungen.filter(uebungFertig).length;
+  return `<header class="held">${u ? zeile2(esc(t.einheitName), `Übung ${offen + 1} von ${t.uebungen.length}`) : zeile2(tag)}
+  ${balken(t.uebungen.map((x) => (uebungFertig(x) ? 'da' : x === u ? 'jetzt' : '')), `${fertig} von ${t.uebungen.length} Übungen fertig`)}
+  ${u ? `<h1 class="mittel">${esc(u.name)}</h1>${werte([['Sätze', u.soll], [u.jeSeite ? 'Wdh. je Seite' : 'Wdh.', bereich(u.wdh)], ['Reserve', bereich(u.reserve)], ['Pause', pauseText(u)]])}` : `<h1>${esc(t.einheitName)}</h1><p>${fertig} von ${t.uebungen.length} Übungen fertig</p>`}</header>
+  ${u ? uebungAnsicht(u, t) : ''}
+  <h2>${u ? 'Alle Übungen' : 'Übungen'}</h2><div class="uebungen">${t.uebungen.map((x, i) => `<button data-a="oeffne" data-v="${i}" ${x === u ? 'aria-current="true"' : ''}><span>${esc(x.name)}</span><span class="${uebungFertig(x) && !x.ausgelassen && !x.schmerz ? 'gut' : 'leise'}">${uebungStand(x)}</span></button>`).join('')}</div>
+  ${b ? `<label class="feld"><span>Datum</span><input type="date" data-i="tdatum" value="${R.isoTag(new Date(t.start))}" max="${R.isoTag(new Date())}"></label><button class="haupt" data-a="editfertig">Fertig</button><button class="text gefahr" data-a="loeschen">Training löschen</button>` : `<button class="${t.uebungen.every(uebungFertig) ? 'haupt' : 'breit'}" data-a="beenden">Training beenden</button>`}`;
 }
 
-function uebungAnsicht(u, i, t) {
+function uebungAnsicht(u, t) {
   const n = R.arbeitssaetze(u).length;
-  if (offen !== i) return `<section class="uebung ${uebungFertig(u) ? 'fertig' : ''}"><button class="zeile" data-a="oeffne" data-v="${i}" aria-expanded="false"><span>${esc(u.name)}</span><span class="stand">${u.schmerz ? 'Schmerz' : u.ausgelassen ? 'ausgelassen' : `${n} von ${u.soll}${uebungFertig(u) ? ' ✓' : ''}`}</span></button></section>`;
   const alt = letztesMal(u, t); const edit = bearbeiteSatz != null; const e = edit ? u.saetze[bearbeiteSatz] : entwurf(u);
   let nr = 0; const satzNr = Math.min(n + 1, 99);
   const zeigeEingabe = edit || (n < u.soll && !u.ausgelassen && !u.schmerz) || u.entwurf;
-  return `<section class="uebung offen" id="offen"><h2>${esc(u.name)}</h2>
-  <p class="vorgabe">${u.soll} × ${bereich(u.wdh)} Wdh.${u.jeSeite ? ' je Seite' : ''}, Reserve ${bereich(u.reserve)}, Pause ${pauseText(u)}</p>
-  <p class="klein">${vorschlagText(u)}</p>
-  ${u.satzGrund && u.satzGrund !== 'Wie im Plan.' ? `<p class="klein">${esc(u.satzGrund)}</p>` : ''}
-  ${alt && !(zeigeEingabe && !edit && R.arbeitssaetze(alt.u).length === 1) ? `<p class="klein leise">Letztes Mal (${esc(datum(alt.t.start, { day: 'numeric', month: 'numeric' }))}): ${esc(R.arbeitssaetze(alt.u).map((s) => satzText(s, alt.u)).join(' / '))}</p>` : ''}
-  ${alt?.u.notiz ? `<p class="klein leise">Notiz: ${esc(alt.u.notiz)}</p>` : ''}
+  const offeneSaetze = u.ausgelassen || u.schmerz ? 0 : Math.max(0, u.soll - n);
+  const zeile = (kreis, art, text, rechts) => `<i class="kreis ${art}">${kreis}</i><span>${text}</span><span class="leise klein">${rechts}</span>`;
+  return `<section class="offen">
   ${u.schmerz ? '<p class="fehler">Schmerz markiert. Ersetz die Übung. Bleibt der Schmerz, lass ihn ärztlich abklären.</p>' : ''}
-  <ol class="saetze">${u.saetze.map((s, k) => `<li><button data-a="satz" data-v="${k}" aria-label="Satz ändern: ${esc(satzText(s, u))}"><span>${s.warm ? 'Aufwärmen' : `Satz ${++nr}`}</span><span>${esc(satzText(s, u))}</span><span>Res. ${z(s.res)}</span></button></li>`).join('')}</ol>
+  <ol class="saetze">${u.saetze.map((s, k) => { if (!s.warm) nr += 1; return `<li><button data-a="satz" data-v="${k}" aria-pressed="${bearbeiteSatz === k}" aria-label="${s.warm ? 'Aufwärmsatz' : `Satz ${nr}`} ändern: ${esc(satzText(s, u))}">${zeile(bearbeiteSatz === k ? '✎' : s.warm ? 'A' : '✓', bearbeiteSatz === k ? 'jetzt' : s.warm ? '' : 'da', esc(satzText(s, u)), s.warm ? 'Aufwärmen' : `Reserve ${z(s.res)}`)}</button></li>`; }).join('')}${Array.from({ length: offeneSaetze }, (_, i) => `<li><div>${zeile(n + i + 1, !i && !edit ? 'jetzt' : '', !i && !edit ? 'Jetzt' : '<span class="leise">Offen</span>', '')}</div></li>`).join('')}</ol>
   ${zeigeEingabe ? `<div class="eingabe">${edit || e.warm ? '' : letztesMalKasten(alt, satzNr, t)}${eingabe(e, u)}
     <label class="schalter"><span>Aufwärmsatz, zählt nicht mit</span><input type="checkbox" data-i="warm" ${e.warm ? 'checked' : ''}></label>
     ${edit ? '<button class="haupt" data-a="satzok">Änderung übernehmen</button><button class="text gefahr" data-a="satzweg">Satz löschen</button>' : `<button class="haupt" data-a="fertig">${e.warm ? 'Aufwärmsatz' : `Satz ${satzNr}`} fertig</button>`}</div>`
-    : `<div class="reihe">${u.ausgelassen || u.schmerz ? '<button data-a="wieder">Doch machen</button>' : '<button data-a="mehr">Satz hinzufügen</button>'}</div>`}
+    : `<button class="breit" ${u.ausgelassen || u.schmerz ? 'data-a="wieder">Doch machen' : 'data-a="mehr">Satz hinzufügen'}</button>`}
+  ${vorschlagText(u) ? `<p class="klein leise">${vorschlagText(u)}</p>` : ''}
+  ${u.satzGrund && u.satzGrund !== 'Wie im Plan.' ? `<p class="klein leise">${esc(u.satzGrund)}</p>` : ''}
+  ${alt?.u.notiz ? `<p class="klein leise">Notiz vom letzten Mal: ${esc(alt.u.notiz)}</p>` : ''}
   <details><summary>Hinweise, Notiz und mehr</summary>
     ${u.hinweis ? `<p>${esc(u.hinweis)}</p>` : ''}
+    ${alt ? `<p class="klein leise">Letztes Mal (${esc(datum(alt.t.start, { day: 'numeric', month: 'numeric' }))}): ${esc(R.arbeitssaetze(alt.u).map((s) => satzText(s, alt.u)).join(' / '))}</p>` : ''}
     <label class="feld"><span>Notiz</span><textarea data-i="notiz" rows="2" maxlength="1000">${esc(u.notiz)}</textarea></label>
-    <div class="reihe">${n > 0 && !zeigeEingabe ? '' : '<button data-a="weglassen">Übung auslassen</button>'}<button data-a="ersetzen">Übung ersetzen</button><button class="gefahr" data-a="schmerz">${u.schmerz ? 'Schmerz aufheben' : 'Schmerz'}</button></div>
+    <div class="reihe">${n > 0 && !zeigeEingabe ? '' : '<button data-a="weglassen">Auslassen</button>'}<button data-a="ersetzen">Ersetzen</button><button class="gefahr" data-a="schmerz">${u.schmerz ? 'Schmerz aufheben' : 'Schmerz'}</button></div>
   </details></section>`;
 }
 
@@ -222,7 +235,7 @@ function eingabe(e, u) {
   const klein = zug || u.geraet === 'ohne_oder_zusatzgewicht' ? 'zusätzlich, kg' : u.geraet === 'kurzhantel' ? 'kg, eine Hantel' : 'kg gesamt';
   return `${zug ? `<label class="feld"><span>Bandhilfe</span><select data-i="band"><option value="">ohne Band</option>${einst().baender.map((b) => `<option value="${esc(b.id)}" ${b.id === e.band ? 'selected' : ''}>${esc(b.name)}</option>`).join('')}</select></label>${einst().baender.length ? '' : '<p class="klein leise">Leg deine Bänder unter Einstellungen an, dann kannst du sie hier wählen.</p>'}` : ''}
   ${stufe('kg', 'Gewicht', klein, e.kg)}<div class="scheiben" id="scheiben">${esc(scheibenText(e.kg, u))}</div>
-  ${stufe('wdh', 'Wdh.', u.jeSeite ? 'je Seite' : '', e.wdh)}${stufe('res', 'Reserve', '', e.res)}`;
+  <div class="paar">${stufe('wdh', 'Wiederholungen', u.jeSeite ? 'je Seite' : '', e.wdh)}${stufe('res', 'Reserve', '', e.res)}</div>`;
 }
 
 function setzeWert(k, w) {
@@ -263,12 +276,13 @@ async function satzFertig() {
   const t = aktuell(); const u = t.uebungen[offen]; const s = { ...entwurf(u), zeit: Date.now() };
   const f = pruefeSatz(s, u); if (f) { melde(f); return; }
   tonFrei();
+  const vorherOffen = offen;
   const bestwert = !ansicht.bearbeiten && istBestwert(s, u, t);
   const vorher = u.entwurf; u.saetze.push(s); delete u.entwurf;
   if (!ansicht.bearbeiten) t.timer = s.warm ? null : { bis: Date.now() + pauseMittel(u) * 1000 };
   if (!await speichereTraining(t)) { u.saetze.pop(); u.entwurf = vorher; zeige(); return; }
   if (!s.warm && uebungFertig(u) && !ansicht.bearbeiten) { const n = t.uebungen.findIndex((x) => !uebungFertig(x)); offen = n === -1 ? null : n; if (n === -1) t.timer = null; }
-  zeige(); if (offen != null) $('#offen')?.scrollIntoView({ block: 'nearest' });
+  zeige(offen !== vorherOffen);
   if (bestwert) melde(`Neuer Bestwert: ${u.name}, ${satzText(s, u)}`);
 }
 
@@ -299,7 +313,7 @@ function bestwerte(t) {
 const LEISTUNG = [['besser', 'Besser'], ['ziel', 'Erreicht'], ['knapp', 'Knapp'], ['schwaecher', 'Schwächer']];
 function abschlussAnsicht(t) {
   const l = R.leistungenTraining(t, S.trainings); const n = t.uebungen.reduce((a, u) => a + R.arbeitssaetze(u).length, 0); const best = bestwerte(t);
-  return `<p class="kopfzeile">Geschafft</p><h1>${esc(t.einheitName)}</h1><div class="zahlen"><div><b>${minuten(t.ende - t.start)}</b><span>Minuten</span></div><div><b>${n}</b><span>Sätze</span></div><div><b>${best.length}</b><span>Bestwerte</span></div></div>
+  return `<header class="held"><p>Geschafft</p><h1>${esc(t.einheitName)}</h1>${werte([['Dauer', `${minuten(t.ende - t.start)} min`], ['Sätze', n], ['Bestwerte', best.length]])}</header>
   ${best.length ? `<ul class="liste">${best.map((b) => `<li><span>${esc(b.n)}</span><span class="rechts">${z(b.e, 1)} kg geschätzt</span></li>`).join('')}</ul>` : ''}
   ${Object.keys(l).length ? `<h2>Wie war deine Leistung?</h2><p class="leise">Aus deinen Sätzen berechnet. Ändere es, wenn es nicht stimmt.</p>${Object.entries(l).map(([m, w]) => `<h3>${esc(m)}</h3>${waehler('leistung', m, w, LEISTUNG)}`).join('')}` : `<p class="leise">${t.deload ? 'In der Erholungswoche wird die Leistung nicht bewertet.' : 'Beim ersten Mal gibt es noch keinen Vergleich.'}</p>`}
   <button class="haupt" data-a="speichern">Training speichern</button><button class="text" data-a="zurueck">Zurück zum Training</button>`;
@@ -316,7 +330,7 @@ function danachAnsicht() {
   const t = S.trainings.find((x) => x.id === ansicht.danach); let p = S.programm;
   if (!p.erledigt.length && p.wid !== t.wid) { /* neue Woche hat schon begonnen */ } else { p = structuredClone(p); for (const id of plan.einheiten_reihenfolge) if (p.wid === t.wid) p = R.einheitErledigt(plan, p, id); }
   const e = einheitPlan(t.einheit, p);
-  return `<p class="kopfzeile">Gespeichert</p><h1>Nächstes Mal</h1><p class="leise">Vorschlag für ${esc(t.einheitName)} in Woche ${R.wochenNummer(p)}. Die Satzzahl steht fest, sobald du deinen Muskelkater angegeben hast.</p><ul class="liste block">${e.uebungen.map((x) => { const u = { ...x, reserve: R.zielReserve(plan, p, x, einst().ablagen) }; u.vorschlag = R.gewichtsVorschlag(u, { trainings: S.trainings, einst: einst(), einheit: t.einheit, deload: R.istDeload(p), blockId: p.blockId }); return `<li><div><b>${esc(x.name)}</b><p class="klein">${vorschlagText(u)}</p></div></li>`; }).join('')}</ul><button class="haupt" data-a="tab" data-v="heute">Fertig</button>`;
+  return `<header class="held"><p>Gespeichert</p><h1>Nächstes Mal</h1><p>Vorschlag für ${esc(t.einheitName)} in Woche ${R.wochenNummer(p)}. Die Satzzahl steht fest, sobald du deinen Muskelkater angegeben hast.</p></header><ul class="liste block">${e.uebungen.map((x) => { const u = { ...x, reserve: R.zielReserve(plan, p, x, einst().ablagen) }; u.vorschlag = R.gewichtsVorschlag(u, { trainings: S.trainings, einst: einst(), einheit: t.einheit, deload: R.istDeload(p), blockId: p.blockId }); return `<li><div><b>${esc(x.name)}</b><p class="klein">${vorschlagText(u)}</p></div></li>`; }).join('')}</ul><button class="haupt" data-a="tab" data-v="heute">Fertig</button>`;
 }
 async function verwerfen(ohneFrage) {
   const t = laufend(); if (!t) return;
@@ -338,7 +352,7 @@ function vTrainings() {
   const leer = (m.getDay() + 6) % 7; const n = new Date(m.getFullYear(), m.getMonth() + 1, 0).getDate(); const heuteTag = R.isoTag(new Date());
   return `<div class="monatkopf"><button data-a="monat" data-v="-1" aria-label="Voriger Monat">‹</button><b>${m.toLocaleDateString('de-AT', { month: 'long', year: 'numeric' })}</b><button data-a="monat" data-v="1" aria-label="Nächster Monat">›</button></div>
   <div class="monat">${['Mo', 'Di', 'Mi', 'Do', 'Fr', 'Sa', 'So'].map((x) => `<span class="wt">${x}</span>`).join('')}${'<span></span>'.repeat(leer)}${Array.from({ length: n }, (_, i) => { const k = R.isoTag(new Date(m.getFullYear(), m.getMonth(), i + 1)); const t = tage.get(k); return t ? `<button data-a="ansehen" data-v="${esc(t.id)}" aria-label="${i + 1}., ${esc(t.einheitName)}">${i + 1}</button>` : `<span class="${k === heuteTag ? 'heute' : ''}">${i + 1}</span>`; }).join('')}</div>
-  ${f.length ? `<ul class="liste">${f.slice(0, ansicht.alle ? undefined : 20).map((t) => `<li><span>${esc(t.einheitName)}<br><small class="leise">${esc(datum(t.start))} · ${t.status === 'intervall' ? `${minuten(t.ende - t.start)} min` : `Woche ${t.woche}`}</small></span><button data-a="ansehen" data-v="${esc(t.id)}" aria-label="${esc(t.einheitName)}, ${esc(datum(t.start))} öffnen">Öffnen</button></li>`).join('')}</ul>${f.length > 20 && !ansicht.alle ? '<button data-a="alle">Alle zeigen</button>' : ''}` : '<p class="leise">Nach dem ersten Training siehst du es hier.</p>'}`;
+  ${f.length ? `<ul class="liste">${f.slice(0, ansicht.alle ? undefined : 20).map((t) => `<li><button class="eintrag" data-a="ansehen" data-v="${esc(t.id)}"><span>${esc(t.einheitName)}<small class="leise">${esc(datum(t.start))}</small></span><span class="rechts">${t.status === 'intervall' ? `${minuten(t.ende - t.start)} min` : `Woche ${t.woche}`}<i class="pfeil"></i></span></button></li>`).join('')}</ul>${f.length > 20 && !ansicht.alle ? '<button data-a="alle">Alle zeigen</button>' : ''}` : '<p class="leise">Nach dem ersten Training siehst du es hier.</p>'}`;
 }
 
 function diagramm(linie, punkte = [], einheit = 'kg', soll = []) {
@@ -391,11 +405,11 @@ function vGewicht() {
   const stand = mittel.at(-1);
   return `<div class="gewicht-form"><label class="feld"><span>Datum</span><input type="date" id="gd" value="${heuteTag}" max="${heuteTag}"></label><label class="feld"><span>Gewicht in kg</span><input id="gk" inputmode="decimal" autocomplete="off"></label><button class="haupt" data-a="gewicht">Gewicht speichern</button></div>
   ${g.length || sollLinie.length ? `<h2>Gewichtstrend</h2>
-  ${sollLinie.length ? `<div class="gewicht-legende klein"><span><i></i>Ist · Wochenmittel</span><span><i class="soll"></i>Soll · aus deinen Zielen</span></div>` : ''}
+  ${sollLinie.length ? `<div class="gewicht-legende klein"><span><i></i>Wochenmittel</span><span><i class="soll"></i>Soll aus deinen Zielen</span></div>` : ''}
   ${diagramm(ist, g.map((x) => ({ x: mittag(x.datum), y: x.kg })), 'kg', sollLinie)}
-  ${stand || soll.heute != null ? `<p>${stand ? `Letztes Wochenmittel <b>${z(stand.kg, 1)} kg</b>` : ''}${stand && soll.heute != null ? ' · ' : ''}${soll.heute != null ? `Soll heute <b>${z(soll.heute, 1)} kg</b>` : ''}</p>` : ''}
+  ${stand || soll.heute != null ? `${werte([stand && ['Letztes Wochenmittel', `${z(stand.kg, 1)} kg`], soll.heute != null && ['Soll heute', `${z(soll.heute, 1)} kg`]])}` : ''}
   <p class="klein leise">${tr ? `Trend <b>${tr.kg > 0 ? '+' : ''}${z(tr.kg, 1)} kg pro Woche</b> (${z(tr.prozent, 1)} %)` : 'Für einen Trend braucht es zwei Wochen mit je mindestens drei Messungen.'}</p>` : '<p class="leise">Wieg dich morgens. Aus mehreren Messungen wird ein Wochenmittel.</p>'}
-  ${g.length ? `<ul class="liste">${g.slice(0, 40).map((x) => `<li><span>${esc(datum(mittag(x.datum)))}</span><span class="rechts">${z(x.kg, 1)} kg</span><button class="gefahr" data-a="gweg" data-v="${esc(x.datum)}" aria-label="Eintrag vom ${esc(datum(mittag(x.datum)))} löschen">Löschen</button></li>`).join('')}</ul>` : ''}`;
+  ${g.length ? `<ul class="liste">${g.slice(0, 40).map((x) => `<li><span>${esc(datum(mittag(x.datum)))}</span><span class="rechts">${z(x.kg, 1)} kg</span><button class="weg" data-a="gweg" data-v="${esc(x.datum)}" aria-label="Eintrag vom ${esc(datum(mittag(x.datum)))} löschen">×</button></li>`).join('')}</ul>` : ''}`;
 }
 
 // ---------- Fortschrittsfotos ----------
@@ -410,7 +424,7 @@ function fotoURL(blob) {
 
 function vFotos() {
   const foto = fotos.find((x) => x.id === ansicht.foto);
-  if (foto) return `<button class="text" data-a="fotoZurueck">Zurück zu den Fotos</button>
+  if (foto) return `<button class="text zurueck" data-a="fotoZurueck">Zurück zu den Fotos</button>
     <h2>${esc(fotoDatum(foto.tag))}</h2><img class="fortschrittsfoto" src="${fotoURL(foto.blob)}" alt="Fortschrittsfoto vom ${esc(fotoDatum(foto.tag))}">
     <div class="reihe"><button data-a="fotoExport">Foto sichern</button><button class="gefahr" data-a="fotoWeg">Foto löschen</button></div>`;
   return `<h2>Fortschrittsfotos</h2><p class="leise">Die Fotos bleiben auf diesem Gerät. Über „Foto sichern“ kannst du einzelne Bilder exportieren. Die JSON-Sicherung enthält keine Fotos.</p>
@@ -489,7 +503,7 @@ function vZiele() {
   if (monate === 'ernaehrung') return `<h2>Ziele</h2>${wahl}${ernaehrungAnsicht()}`;
   const liste = S.ziele.filter((x) => String(x.monate) === monate).sort((a, b) => a.bis.localeCompare(b.bis));
   return `<h2>Ziele</h2>${wahl}
-  ${liste.length ? `<ul class="liste block">${liste.map(zielKarte).join('')}</ul>` : '<p class="leise">Für diesen Zeitraum hast du noch kein Ziel.</p>'}
+  ${liste.length ? `<ul class="karten">${liste.map(zielKarte).join('')}</ul>` : '<p class="leise">Für diesen Zeitraum hast du noch kein Ziel.</p>'}
   <button class="haupt" data-a="zielNeu">Ziel hinzufügen</button>`;
 }
 
@@ -508,9 +522,9 @@ function ernaehrungTageswerte(p) {
 
 function ernaehrungKurz() {
   const p = einst().ernaehrung;
-  if (!p) return '<button class="text" data-a="ernaehrungOeffnen">Ernährung einrichten</button>';
+  if (!p) return '<button data-a="ernaehrungOeffnen">Ernährung<small>Einrichten</small></button>';
   const { kcal, eiweiss } = ernaehrungTageswerte(p);
-  return `<button class="text" data-a="ernaehrungOeffnen">Ernährung · ${z(kcal, 0)} kcal · ${z(eiweiss, 0)} g Eiweiß pro Tag</button>`;
+  return `<button data-a="ernaehrungOeffnen">Ernährung<small>${z(kcal, 0)} kcal</small><small>${z(eiweiss, 0)} g Eiweiß</small></button>`;
 }
 
 function ernaehrungAnsicht() {
@@ -519,7 +533,7 @@ function ernaehrungAnsicht() {
   const { kg, kcal, eiweiss } = ernaehrungTageswerte(p);
   const trend = R.kalorienAnpassung(p, S.gewichte, kcal);
   return `<h3>Ernährung</h3><p><b>${z(kcal, 0)} kcal</b> und <b>${z(eiweiss, 0)} g Eiweiß</b> pro Tag</p>
-    <p class="klein leise">Berechnungsgewicht ${z(kg, 1)} kg · Angestrebte Abnahme ${z(p.kgProWoche)} kg pro Woche. Eigene Zielwerte haben Vorrang.</p>
+    <p class="klein leise">Berechnet mit ${z(kg, 1)} kg Körpergewicht und einer Abnahme von ${z(p.kgProWoche)} kg pro Woche. Eigene Zielwerte haben Vorrang.</p>
     <button data-a="ernaehrungEdit">Angaben und Ziele ändern</button>
     ${trend ? `<p>Gewichtstrend: ${z(trend.tempo, 2)} kg Abnahme pro Woche. Neuer Vorschlag: <b>${z(trend.kcal, 0)} kcal</b> pro Tag.</p><button data-a="ernaehrungUebernehmen">Vorschlag übernehmen</button>` : '<p class="klein leise">Für einen Anpassungsvorschlag braucht die App drei abgeschlossene Wochen in Folge mit je mindestens drei Gewichtseinträgen.</p>'}`;
 }
@@ -589,14 +603,13 @@ function zielKarte(ziel) {
     klimmzuege: 'Bester Satz ohne Band und Zusatzgewicht oder eingetragener Test.',
     liegestuetze: 'Bester eingetragener Test im Zielzeitraum.',
   }[ziel.art];
-  return `<li><div class="ziel-karte"><b>${name}</b>
-    <p class="klein leise">${tag(ziel.von)} – ${tag(ziel.bis)}${f.erreicht ? ' · Ziel erreicht' : heute > ziel.bis ? ' · Zeitraum beendet' : ''}</p>
-    <p>Start <b>${wert(ziel.start)}</b> · Stand <b>${wert(f.stand)}</b> · Ziel <b>${wert(ziel.ziel)}</b></p>
+  return `<li><div class="ziel-karte"><div class="titelzeile"><h3>${name}</h3><button class="weg" data-a="zielWeg" data-v="${id}" aria-label="Ziel ${name} entfernen">×</button></div>
+    <p class="klein leise">${tag(ziel.von)} – ${tag(ziel.bis)}</p>${f.erreicht ? '<p class="klein gut">✓ Ziel erreicht</p>' : heute > ziel.bis ? '<p class="klein leise">Zeitraum beendet</p>' : ''}
+    ${werte([['Start', wert(ziel.start)], ['Stand', wert(f.stand)], ['Ziel', wert(ziel.ziel)]])}
     ${f.stand == null ? '<p class="klein leise">Noch kein Messwert für dieses Ziel.</p>' : `<progress value="${f.prozent}" max="100" aria-label="Fortschritt: ${name}">${f.prozent} %</progress>`}
     <p class="klein leise">${standInfo}</p>
     <div class="reihe">${wiederholungen ? `<button data-a="zielTest" data-v="${id}">Test eintragen</button>` : ''}
-      <button data-a="zielEdit" data-v="${id}">Bearbeiten</button>
-      <button class="gefahr" data-a="zielWeg" data-v="${id}">Entfernen</button></div>
+      <button data-a="zielEdit" data-v="${id}">Bearbeiten</button></div>
   </div></li>`;
 }
 
@@ -636,7 +649,7 @@ async function zielForm(eintrag) {
     const input = gewicht ? 'inputmode="decimal"' : 'inputmode="numeric"';
     const antwort = frage(R.ZIEL_ARTEN[ziel.art], `
       ${fehler ? `<p role="alert">${fehler}</p>` : ''}
-      <p class="leise">${ziel.monate} Monate · Der vorgeschlagene Zieltermin ist änderbar.</p>
+      <p class="leise">Zeitraum: ${ziel.monate} Monate. Der vorgeschlagene Zieltermin ist änderbar.</p>
       ${zielFeld('zielVon', 'Startdatum', ziel.von, 'type="date"')}
       ${zielFeld('zielBis', 'Zieldatum', ziel.bis, 'type="date"')}
       ${ziel.art === 'trainings' ? '' : zielFeld('zielStart', `Startwert${einheit}`, ziel.start, input)}
@@ -700,7 +713,7 @@ function planAnsicht() {
   return `<h1>Plan</h1>${waehler('block', 'Block', String(nr), [['1', 'Block 1'], ['2', 'Block 2']])}
   <p>${nr === 1 ? 'Wiedereinstieg: wenige Sätze, viel Reserve. Halte dein Körpergewicht.' : 'Aufbau beim Abnehmen: mehr Sätze und gemischte Wiederholungen.'} W${b.wochen[4]} ist die Erholungswoche.</p>
   <div class="tabelle"><table><thead><tr><th>Woche</th>${b.wochen.map(kopf).join('')}</tr></thead><tbody><tr><td>Reserve</td>${b.wochen.map((w) => `<td class="${w === sw ? 'jetzt' : ''}">${bereich(plan.zielreserve_je_woche[w])}</td>`).join('')}</tr></tbody></table></div>
-  ${b.einheiten.map((e) => `<h2>${esc(e.name)}</h2><button data-a="planEinheit" data-v="${esc(e.id)}" aria-label="${esc(e.name)} bearbeiten">Einheit bearbeiten</button><div class="tabelle"><table><thead><tr><th>Übung</th><th>Wdh.</th>${b.wochen.map(kopf).join('')}<th>Pause</th></tr></thead><tbody>${e.uebungen.map((u) => `<tr><td>${esc(u.name)}</td><td>${bereich(u.wdh)}</td>${b.wochen.map((w) => `<td class="${w === sw ? 'jetzt' : ''}">${u.saetze[w]}</td>`).join('')}<td>${pauseText({ pause: u.pause_sekunden })}</td></tr>`).join('')}</tbody></table></div>`).join('')}
+  ${b.einheiten.map((e) => `<div class="titelzeile"><h2>${esc(e.name)}</h2><button data-a="planEinheit" data-v="${esc(e.id)}" aria-label="${esc(e.name)} bearbeiten">Bearbeiten</button></div><div class="tabelle"><table><thead><tr><th>Übung</th>${b.wochen.map(kopf).join('')}</tr></thead><tbody>${e.uebungen.map((u) => `<tr><td>${esc(u.name)}<small>${bereich(u.wdh)} Wdh., ${pauseText({ pause: u.pause_sekunden })} Pause</small></td>${b.wochen.map((w) => `<td class="${w === sw ? 'jetzt' : ''}">${u.saetze[w]}</td>`).join('')}</tr>`).join('')}</tbody></table></div>`).join('')}
   <h2>Nachlesen</h2>
   <details><summary>So steigerst du dich</summary><p>Reserve heißt: so viele saubere Wiederholungen hättest du noch geschafft.</p><p>Langhantel: etwa 2,5 kg mehr, wenn alles gepasst hat. Kurzhantel: erst mehr Wiederholungen, dann die nächste Stufe. Passt die Reserve nicht, bleibt das Gewicht gleich.</p><p>Kein Muskelkater und besser als geplant: ein Satz mehr. Noch Muskelkater oder knapp: gleich viele Sätze. Schwächer: einmal halbe Sätze.</p></details>
   <details><summary>Ernährung</summary><p>Block 1: Gewicht halten. Ab Block 2: 0,5 bis 1 % pro Woche abnehmen, 6 bis 16 Wochen lang, dann Pause vom Defizit.</p><p>Eiweiß: etwa 1,5 bis 2,2 g pro kg Körpergewicht. Der untere Bereich reicht, wenn du Fett zu verlieren hast. Mehr gehen hilft mehr als zusätzliche Sätze.</p></details>
@@ -708,13 +721,13 @@ function planAnsicht() {
 }
 
 function planEinheitAnsicht(b, e) {
-  return `<button class="text" data-a="planZurueck">Zurück zum Plan</button><p class="kopfzeile">Block ${b.nr}</p>
+  return `<button class="text zurueck" data-a="planZurueck">Zurück zum Plan</button><p class="kopfzeile">Block ${b.nr}</p>
   <h1>${esc(e.name)} bearbeiten</h1>
   <p class="leise">Änderungen gelten für neue Trainings in diesem Block. Die Satzzahlen sind die Grundlage für deine Trainingsvorschläge.</p>
   <ul class="liste block">${e.uebungen.map((u, i) => `<li><div><b>${esc(u.name)}</b>
-    <p class="klein">${b.wochen.map((w) => `W${w}: ${u.saetze[w]}`).join(' · ')}</p>
+    ${werte(b.wochen.map((w) => [`W${w}`, u.saetze[w]]))}
     <div class="reihe"><button data-a="planUebung" data-v="${i}" aria-label="${esc(u.name)} bearbeiten">Bearbeiten</button>
-    <button class="gefahr" data-a="planEntfernen" data-v="${i}" aria-label="${esc(u.name)} aus dem Plan entfernen" ${e.uebungen.length === 1 ? 'disabled' : ''}>Entfernen</button></div>
+    <button class="weg" data-a="planEntfernen" data-v="${i}" aria-label="${esc(u.name)} aus dem Plan entfernen" ${e.uebungen.length === 1 ? 'disabled' : ''}>×</button></div>
   </div></li>`).join('')}</ul><button class="haupt" data-a="planUebung">Übung hinzufügen</button>`;
 }
 
@@ -802,7 +815,7 @@ function einstAnsicht() {
   ${feld('stange', 'Gewicht der Langhantelstange in kg', e.stange)}
   <h3>Anzahl deiner Scheiben für die Langhantel</h3><p class="klein leise">Lässt du alles leer, rechnet die App mit Schritten von 2,5 kg.</p><div class="scheibenliste">${GROESSEN.map((g) => `<label><span>${z(g)} kg</span><input data-i="scheibe" data-v="${g}" inputmode="numeric" value="${e.scheiben.find((s) => s.kg === g)?.anzahl ?? ''}" placeholder="0"></label>`).join('')}</div>
   ${feld('khSprung', 'Kleinster Gewichtssprung einer Kurzhantel in kg', e.khSprung)}
-  <h3>Bänder, stärkste Hilfe zuerst</h3>${e.baender.map((b, i) => `<div class="band"><input data-i="bandname" data-v="${i}" value="${esc(b.name)}" maxlength="40" aria-label="Name des Bands ${i + 1}"><button data-a="bandhoch" data-v="${i}" aria-label="${esc(b.name)} nach oben" ${i ? '' : 'disabled'}>↑</button><button data-a="bandrunter" data-v="${i}" aria-label="${esc(b.name)} nach unten" ${i < e.baender.length - 1 ? '' : 'disabled'}>↓</button><button class="gefahr" data-a="bandweg" data-v="${i}" aria-label="${esc(b.name)} löschen">×</button></div>`).join('')}<button data-a="bandneu">Band hinzufügen</button>
+  <h3>Bänder, stärkste Hilfe zuerst</h3>${e.baender.map((b, i) => `<div class="band"><input data-i="bandname" data-v="${i}" value="${esc(b.name)}" maxlength="40" aria-label="Name des Bands ${i + 1}"><button data-a="bandhoch" data-v="${i}" aria-label="${esc(b.name)} nach oben" ${i ? '' : 'disabled'}>↑</button><button data-a="bandrunter" data-v="${i}" aria-label="${esc(b.name)} nach unten" ${i < e.baender.length - 1 ? '' : 'disabled'}>↓</button><button class="weg" data-a="bandweg" data-v="${i}" aria-label="${esc(b.name)} löschen">×</button></div>`).join('')}<button data-a="bandneu">Band hinzufügen</button>
   <h2>Training</h2>${sch('ton', 'Ton am Ende der Pause')}${sch('lautlos', 'Ton auch im Lautlos-Modus')}<button data-a="tontest">Ton testen</button><p class="klein leise">„Auch im Lautlos-Modus“ betrifft das iPhone. Laufende Musik kann dadurch anhalten. Ohne diese Einstellung bleibt der Ton stumm, solange das iPhone auf lautlos steht.</p>${sch('vibration', 'Vibration am Ende der Pause')}${sch('wach', 'Bildschirm beim Training anlassen')}<p class="klein leise">Bei gesperrtem Bildschirm kommt kein Signal. Die Restzeit stimmt trotzdem, wenn du zurückkehrst. Auf dem iPhone gibt es keine Vibration.</p>
   <h3>Design</h3>${waehler('design', 'Design', e.design, [['dunkel', 'Dunkel'], ['hell', 'Hell']])}
   <h2>Körper</h2><p class="klein leise">Freiwillig. Bleibt auf diesem Gerät.</p>${feld('groesse', 'Größe in cm', e.groesse)}${feld('startgewicht', 'Startgewicht in kg', e.startgewicht)}${feld('eiweiss', 'Eiweißziel in g pro Tag', e.eiweiss)}${e.startgewicht ? `<p class="klein leise">Orientierung aus dem Plan: ${z(e.startgewicht * 1.54, 0)} bis ${z(e.startgewicht * 2.2, 0)} g.</p>` : ''}
@@ -923,13 +936,12 @@ async function ivSetzen(neu) { einst().intervall = { ...structuredClone(ivConf()
 function ivEinstellen() {
   const c = ivConf(); const alle = [...I.UEBUNGEN, ...c.eigene];
   const stufe = (k, name, klein) => `<div class="stufe"><label for="iv-${k}">${name}<small>${klein}</small></label><button data-a="ivMinus" data-v="${k}" aria-label="${name} weniger">−</button><input id="iv-${k}" data-i="ivz" data-v="${k}" inputmode="numeric" autocomplete="off" value="${c[k]}"><button data-a="ivPlus" data-v="${k}" aria-label="${name} mehr">+</button></div>`;
-  return `<button class="text" data-a="tab" data-v="heute">Zurück</button><h1>Intervalltraining</h1>
-  <p>Dauer etwa ${uhr(I.gesamt(I.abschnitte(c)))} min, davon ${I.VORLAUF} s zum Bereitmachen.</p>
+  return `<header class="held"><button class="text zurueck" data-a="tab" data-v="heute">Zurück</button><h1>Intervalltraining</h1>${werte([['Runden', c.runden], ['Dauer', `${uhr(I.gesamt(I.abschnitte(c)))} min`]])}<button class="haupt" data-a="ivStart">Starten</button></header>
+  <h2>Aktiv / Pause in Sekunden</h2>
   ${waehler('ivVorlage', 'Sekunden Belastung und Pause', `${c.aktiv}-${c.pause}`, I.VORLAGEN.map(([a, p]) => [`${a}-${p}`, `${a} / ${p}`]))}
-  ${stufe('aktiv', 'Aktiv', 'Sekunden')}${stufe('pause', 'Pause', 'Sekunden')}${stufe('runden', 'Runden', '')}${c.uebungen.length > 1 ? stufe('rundenpause', 'Zwischen Runden', 'Sekunden') : ''}
-  <button class="haupt" data-a="ivStart">Starten</button>
+  <div class="paar">${stufe('aktiv', 'Aktiv', 's')}${stufe('pause', 'Pause', 's')}${stufe('runden', 'Runden', '')}${c.uebungen.length > 1 ? stufe('rundenpause', 'Rundenpause', 's') : ''}</div>
   <h2>Übungen je Runde</h2><p class="klein leise">Ohne Auswahl läuft nur der Timer. Dann ist jede Runde ein Intervall.</p>
-  ${alle.map((n, i) => `<div class="ivzeile"><label class="schalter"><span>${esc(n)}</span><input type="checkbox" data-i="ivu" data-v="${esc(n)}" ${c.uebungen.includes(n) ? 'checked' : ''}></label>${i >= I.UEBUNGEN.length ? `<button class="gefahr" data-a="ivEigenWeg" data-v="${i - I.UEBUNGEN.length}" aria-label="${esc(n)} löschen">×</button>` : ''}</div>`).join('')}
+  ${alle.map((n, i) => `<div class="ivzeile"><label class="schalter"><span>${esc(n)}</span><input type="checkbox" data-i="ivu" data-v="${esc(n)}" ${c.uebungen.includes(n) ? 'checked' : ''}></label>${i >= I.UEBUNGEN.length ? `<button class="weg" data-a="ivEigenWeg" data-v="${i - I.UEBUNGEN.length}" aria-label="${esc(n)} löschen">×</button>` : ''}</div>`).join('')}
   <button data-a="ivNeu">Eigene Übung hinzufügen</button>`;
 }
 async function ivNeu() {
@@ -948,7 +960,7 @@ function ivStart() {
   iv = { teile: I.abschnitte(c), conf: c, start: Date.now(), vorbei: 0, seit: Date.now(), ton: null };
   ansicht = { tab: 'heute' }; wachHalten(); zeige(true);
 }
-const ivLaufAnsicht = () => `<div class="iv" id="iv"><p class="kopfzeile" id="ivrunde"></p><h1 id="ivart"></h1><p class="ivuhr" id="ivuhr" role="timer"></p><p class="ivname" id="ivname"></p><p class="leise" id="ivdanach"></p><progress id="ivfort" max="100" value="0" aria-label="Fortschritt"></progress><p class="klein leise" id="ivrest"></p>
+const ivLaufAnsicht = () => `<div class="iv" id="iv"><p class="kopfzeile zeile2"><span id="ivrunde"></span><span id="ivnr"></span></p><h1 id="ivart"></h1><p class="ivuhr" id="ivuhr" role="timer"></p><p class="ivname" id="ivname"></p><p class="leise" id="ivdanach"></p><progress id="ivfort" max="100" value="0" aria-label="Fortschritt"></progress><p class="klein leise" id="ivrest"></p>
   <button class="haupt" data-a="ivPause" id="ivpause"></button><div class="reihe"><button data-a="ivZurueck">Zurück</button><button data-a="ivVor">Weiter</button></div><button class="text gefahr" data-a="ivEnde">Beenden</button></div>`;
 const IV_ART = { vor: 'Mach dich bereit', aktiv: 'Los', pause: 'Pause', rundenpause: 'Rundenpause' };
 
@@ -958,8 +970,9 @@ function ivTakt() {
   if (!st) { ivFertig(); return; }
   const a = iv.teile[st.i]; const naechster = iv.teile.slice(st.i + 1).find((x) => x.art === 'aktiv');
   const setze = (id, t) => { const el = $(id); if (el.textContent !== t) el.textContent = t; };
-  $('#iv').dataset.art = a.art;
-  setze('#ivrunde', `Runde ${a.runde} von ${iv.conf.runden}${iv.conf.uebungen.length > 1 ? ` · Übung ${a.nr} von ${iv.conf.uebungen.length}` : ''}`);
+  if ($('#iv').dataset.art !== a.art) { $('#iv').dataset.art = a.art; randfarbe(); }
+  setze('#ivrunde', `Runde ${a.runde} von ${iv.conf.runden}`);
+  setze('#ivnr', iv.conf.uebungen.length > 1 ? `Übung ${a.nr} von ${iv.conf.uebungen.length}` : '');
   setze('#ivart', iv.seit ? IV_ART[a.art] : 'Angehalten');
   setze('#ivuhr', uhr(st.rest));
   setze('#ivname', a.art === 'aktiv' ? a.name : a.name ? `Gleich: ${a.name}` : '');
@@ -1002,23 +1015,24 @@ async function ivEnde() {
 }
 function ivEintragAnsicht() {
   const t = S.trainings.find((x) => x.id === ansicht.ivEintrag); const x = t.intervall;
-  return `<p class="kopfzeile">${ansicht.ivFertig ? 'Gespeichert' : esc(datum(t.start, { day: 'numeric', month: 'long', year: 'numeric' }))}</p><h1>Intervalltraining</h1>
-  <div class="zahlen"><div><b>${minuten(t.ende - t.start)}</b><span>Minuten</span></div><div><b>${uhr(x.aktivZeit)}</b><span>Belastung</span></div><div><b>${x.aktiv} / ${x.pause}</b><span>Aktiv / Pause, s</span></div></div>
-  <p class="leise">Eingestellt: ${x.runden} ${x.runden === 1 ? 'Runde' : 'Runden'}. Dein Trainingsplan bleibt davon unberührt.</p>
+  return `<header class="held"><p>${ansicht.ivFertig ? 'Gespeichert' : esc(datum(t.start, { day: 'numeric', month: 'long', year: 'numeric' }))}</p><h1>Intervalltraining</h1>${werte([['Dauer', `${minuten(t.ende - t.start)} min`], ['Belastung', `${uhr(x.aktivZeit)} min`]])}</header>
+  <p class="leise">Eingestellt: ${x.runden} ${x.runden === 1 ? 'Runde' : 'Runden'} mit ${x.aktiv} s aktiv und ${x.pause} s Pause. Dein Trainingsplan bleibt davon unberührt.</p>
   ${x.uebungen.length ? `<ul class="liste">${x.uebungen.map((n) => `<li><span>${esc(n)}</span></li>`).join('')}</ul>` : ''}
   ${ansicht.ivFertig ? '<button class="haupt" data-a="tab" data-v="heute">Fertig</button>' : '<button class="haupt" data-a="tab" data-v="verlauf">Zurück</button><button class="text gefahr" data-a="ivLoeschen">Eintrag löschen</button>'}`;
 }
 
 // ---------- Anzeige und Ereignisse ----------
 
-const design = () => { document.documentElement.dataset.design = einst().design === 'hell' ? 'hell' : 'dunkel'; $('meta[name=theme-color]').content = einst().design === 'hell' ? '#f4f4f1' : '#15171b'; };
+const design = () => { document.documentElement.dataset.design = einst().design === 'hell' ? 'hell' : 'dunkel'; randfarbe(); };
+/** Die Statusleiste des Handys bekommt die Farbe des oberen Bildschirmrands. */
+function randfarbe() { const gelb = $('.held') || $('#iv')?.dataset.art === 'aktiv'; $('meta[name=theme-color]').content = gelb ? '#f4c430' : einst().design === 'hell' ? '#f4f4f1' : '#121418'; }
 function zeige(oben = false) {
   fotoURLs.splice(0).forEach((url) => URL.revokeObjectURL(url));
   const t = ansicht.training && aktuell(); let h;
   if (t && ansicht.abschluss) h = abschlussAnsicht(t); else if (t) h = trainingAnsicht(t); else if (ansicht.kater) h = katerAnsicht(); else if (ansicht.danach) h = danachAnsicht(); else if (iv) h = ivLaufAnsicht(); else if (ansicht.ivFertig || ansicht.ivEintrag) h = ivEintragAnsicht(); else if (ansicht.intervall) h = ivEinstellen(); else h = { heute, verlauf, plan: planAnsicht, einst: einstAnsicht }[ansicht.tab]();
   const y = scrollY; $('#main').innerHTML = h; $('#nav').hidden = Boolean(iv);
   document.querySelectorAll('nav button').forEach((b) => { if (b.dataset.v === ansicht.tab) b.setAttribute('aria-current', 'page'); else b.removeAttribute('aria-current'); });
-  timerZeigen(); ivTakt(); scrollTo(0, oben ? 0 : y); if (oben) $('#main').focus({ preventScroll: true });
+  timerZeigen(); ivTakt(); randfarbe(); scrollTo(0, oben ? 0 : y); if (oben) $('#main').focus({ preventScroll: true });
 }
 
 const aktionen = {
@@ -1051,7 +1065,7 @@ const aktionen = {
   async pause(v) { const f = v === 'woche' ? R.wocheWiederholen : v === 'block' ? R.blockNeuStarten : (p) => p; await speichereProg({ ...f(S.programm), letzteAntwortPause: fertige()[0].id }); zeige(); },
   async deload(v) { if (v === 'ja') await speichereProg(R.deloadVorziehen(S.programm)); else ansicht.deloadNein = S.programm.wid; zeige(); },
   kater(v, k) { ansicht.kater[k] = v; zeige(); }, los: () => anlegen(ansicht.fuer, ansicht.kater), abbrechen() { ansicht = { tab: 'heute' }; zeige(true); },
-  oeffne(v) { offen = Number(v); bearbeiteSatz = null; zeige(); $('#offen').scrollIntoView({ block: 'nearest' }); },
+  oeffne(v) { offen = Number(v); bearbeiteSatz = null; zeige(true); },
   plus: (k) => schritt(k, 1), minus: (k) => schritt(k, -1), fertig: satzFertig,
   satz(v) { bearbeiteSatz = bearbeiteSatz === Number(v) ? null : Number(v); zeige(); },
   async satzok() { const t = aktuell(); const u = t.uebungen[offen]; const f = pruefeSatz(u.saetze[bearbeiteSatz], u); if (f) { melde(f); return; } bearbeiteSatz = null; await speichereTraining(t); zeige(); },
