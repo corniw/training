@@ -3,7 +3,7 @@ import * as DB from './speicher.js';
 import * as I from './intervall.js';
 import * as A from './abgleich.js';
 
-const VERSION = '1.6.2';
+const VERSION = '1.6.3';
 const STANDARD = { ablagen: false, stange: 20, scheiben: [], khSprung: 2, baender: [], ton: true, lautlos: true, vibration: true, wach: true, design: 'dunkel', groesse: null, startgewicht: null, eiweiss: null, letzterExport: null };
 const TAG = 864e5;
 
@@ -807,11 +807,7 @@ function planAnsicht() {
   return `<h1>Plan</h1>${waehler('block', 'Block', String(nr), [['1', 'Block 1'], ['2', 'Block 2']])}
   <p>${nr === 1 ? 'Wiedereinstieg: wenige Sätze, viel Reserve. Halte dein Körpergewicht.' : 'Aufbau beim Abnehmen: mehr Sätze und gemischte Wiederholungen.'} W${b.wochen[4]} ist die Erholungswoche.</p>
   <div class="tabelle"><table><thead><tr><th>Woche</th>${b.wochen.map(kopf).join('')}</tr></thead><tbody><tr><td>Reserve</td>${b.wochen.map((w) => `<td class="${w === sw ? 'jetzt' : ''}">${bereich(plan.zielreserve_je_woche[w])}</td>`).join('')}</tr></tbody></table></div>
-  ${b.einheiten.map((e) => `<div class="titelzeile"><h2>${esc(e.name)}</h2><button data-a="planEinheit" data-v="${esc(e.id)}" aria-label="${esc(e.name)} bearbeiten">Bearbeiten</button></div><div class="tabelle"><table><thead><tr><th>Übung</th>${b.wochen.map(kopf).join('')}</tr></thead><tbody>${e.uebungen.map((u) => `<tr><td>${esc(u.name)}<small>${bereich(u.wdh)} Wdh., ${pauseText({ pause: u.pause_sekunden })} Pause</small></td>${b.wochen.map((w) => `<td class="${w === sw ? 'jetzt' : ''}">${u.saetze[w]}</td>`).join('')}</tr>`).join('')}</tbody></table></div>`).join('')}
-  <h2>Nachlesen</h2>
-  <details><summary>So steigerst du dich</summary><p>Reserve heißt: so viele saubere Wiederholungen hättest du noch geschafft.</p><p>Langhantel: etwa 2,5 kg mehr, wenn alles gepasst hat. Kurzhantel: erst mehr Wiederholungen, dann die nächste Stufe. Passt die Reserve nicht, bleibt das Gewicht gleich.</p><p>Kein Muskelkater und besser als geplant: ein Satz mehr. Noch Muskelkater oder knapp: gleich viele Sätze. Schwächer: einmal halbe Sätze.</p></details>
-  <details><summary>Ernährung</summary><p>Block 1: Gewicht halten. Ab Block 2: 0,5 bis 1 % pro Woche abnehmen, 6 bis 16 Wochen lang, dann Pause vom Defizit.</p><p>Eiweiß: etwa 1,5 bis 2,2 g pro kg Körpergewicht. Der untere Bereich reicht, wenn du Fett zu verlieren hast. Mehr gehen hilft mehr als zusätzliche Sätze.</p></details>
-  <details><summary>Herkunft und Quellen</summary><p>Der Plan beruht auf Texten von Mike Israetel und seiner Firma RP Strength. Israetel hat ihn weder geschrieben noch geprüft. Aufteilung, Übungen, genaue Satzzahlen und die Rechenregeln der App sind Anpassungen.</p><p>Die Satzgrenzen sind Durchschnittswerte. Eine Studie von 2024 fand durch eine Deload-Woche keinen Vorteil beim Muskelaufbau. Die Woche dient hier der Erholung.</p><ul>${[['https://rpstrength.com/expert-advice/gym-return-guide', 'Israetel: Gym-Return Guide, 2020'], ['https://doi.org/10.1519/ssc.0000000000000518', 'Israetel und andere: Mesocycle Progression, 2019'], ['https://pmc.ncbi.nlm.nih.gov/articles/PMC10809978/', 'Coleman und andere: Deload-Studie, 2024'], ['https://rpstrength.com/training-volume-landmarks-muscle-growth/', 'RP Strength: Training Volume Landmarks'], ['https://rpstrength.com/blogs/articles/progressing-for-hypertrophy', 'RP Strength: Progressing for Hypertrophy'], ['https://help.rpstrength.com/hc/en-us/sections/32432459907863-Hypertrophy-Hub', 'RP Help Center: Seiten je Muskel']].map(([u, n]) => `<li><a href="${u}" target="_blank" rel="noopener noreferrer">${n}</a></li>`).join('')}</ul></details>`;
+  ${b.einheiten.map((e) => `<div class="titelzeile"><h2>${esc(e.name)}</h2><button data-a="planEinheit" data-v="${esc(e.id)}" aria-label="${esc(e.name)} bearbeiten">Bearbeiten</button></div><div class="tabelle"><table><thead><tr><th>Übung</th>${b.wochen.map(kopf).join('')}</tr></thead><tbody>${e.uebungen.map((u) => `<tr><td>${esc(u.name)}<small>${bereich(u.wdh)} Wdh., ${pauseText({ pause: u.pause_sekunden })} Pause</small></td>${b.wochen.map((w) => `<td class="${w === sw ? 'jetzt' : ''}">${u.saetze[w]}</td>`).join('')}</tr>`).join('')}</tbody></table></div>`).join('')}`;
 }
 
 function planEinheitAnsicht(b, e) {
