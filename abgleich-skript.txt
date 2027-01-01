@@ -64,7 +64,7 @@ function datenblatt(mappe) {
 function lesbar(mappe, zeilen) {
   const da = zeilen.filter((z) => z[2] !== 'ja').map((z) => [String(z[0]), JSON.parse(z[4])]);
   const baender = new Map(((da.find(([k]) => k === 'einstellungen') || [0, {}])[1].baender || []).map((b) => [b.id, b.name]));
-  const tag = (ms) => Utilities.formatDate(new Date(ms), 'Europe/Vienna', 'yyyy-MM-dd');
+  const tag = (ms) => Utilities.formatDate(new Date(ms), 'Europe/Berlin', 'yyyy-MM-dd');
   const text = (x) => (/^[=+\-@]/.test(x || '') ? "'" + x : x || '');
   const saetze = [];
   da.filter(([k, t]) => k.startsWith('t:') && t.status === 'fertig').map(([, t]) => t).sort((a, b) => b.start - a.start).forEach((t) => t.uebungen.forEach((u) => u.saetze.forEach((s, i) =>

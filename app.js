@@ -3,7 +3,7 @@ import * as DB from './speicher.js';
 import * as I from './intervall.js';
 import * as A from './abgleich.js';
 
-const VERSION = '1.6.0';
+const VERSION = '1.6.1';
 const STANDARD = { ablagen: false, stange: 20, scheiben: [], khSprung: 2, baender: [], ton: true, lautlos: true, vibration: true, wach: true, design: 'dunkel', groesse: null, startgewicht: null, eiweiss: null, letzterExport: null };
 const TAG = 864e5;
 
@@ -19,9 +19,9 @@ const fotoURLs = [];
 
 const $ = (s) => document.querySelector(s);
 const esc = (x) => String(x ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
-const z = (n, st = 2) => (n == null ? '–' : n.toLocaleString('de-AT', { maximumFractionDigits: st, useGrouping: false }));
+const z = (n, st = 2) => (n == null ? '–' : n.toLocaleString('de-DE', { maximumFractionDigits: st, useGrouping: false }));
 const bereich = ([a, b]) => (a === b ? `${z(a)}` : `${z(a)}–${z(b)}`);
-const datum = (t, o = { weekday: 'short', day: 'numeric', month: 'short' }) => new Date(t).toLocaleDateString('de-AT', o);
+const datum = (t, o = { weekday: 'short', day: 'numeric', month: 'short' }) => new Date(t).toLocaleDateString('de-DE', o);
 const leseZahl = (x) => { const t = String(x).trim().replace(',', '.'); if (t === '') return null; const n = Number(t); return Number.isFinite(n) && n >= 0 ? n : NaN; };
 const neueId = () => (crypto.randomUUID ? crypto.randomUUID() : `${Date.now()}-${Math.random().toString(36).slice(2)}`);
 const minuten = (ms) => Math.max(1, Math.round(ms / 6e4));
@@ -98,7 +98,7 @@ async function abgleichen(vonHand = false) {
 function abStatus() {
   if (abLaeuft) return 'Gleicht ab …';
   if (abFehler) return `<span class="fehler">${esc(abFehler)}</span>`;
-  return ab?.zuletzt ? `Zuletzt abgeglichen: ${esc(new Date(ab.zuletzt).toLocaleString('de-AT', { day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit' }))}` : 'Noch nicht abgeglichen.';
+  return ab?.zuletzt ? `Zuletzt abgeglichen: ${esc(new Date(ab.zuletzt).toLocaleString('de-DE', { day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit' }))}` : 'Noch nicht abgeglichen.';
 }
 function abZeigen() { const el = $('#abstatus'); if (el) el.innerHTML = abStatus(); }
 
@@ -440,7 +440,7 @@ function vTrainings() {
   // Gibt es an einem Tag beides, öffnet der Kalender das Krafttraining
   const tage = new Map([...f].sort((a, b) => (a.status === 'fertig') - (b.status === 'fertig')).map((t) => [R.isoTag(new Date(t.start)), t]));
   const leer = (m.getDay() + 6) % 7; const n = new Date(m.getFullYear(), m.getMonth() + 1, 0).getDate(); const heuteTag = R.isoTag(new Date());
-  return `<div class="monatkopf"><button data-a="monat" data-v="-1" aria-label="Voriger Monat">‹</button><b>${m.toLocaleDateString('de-AT', { month: 'long', year: 'numeric' })}</b><button data-a="monat" data-v="1" aria-label="Nächster Monat">›</button></div>
+  return `<div class="monatkopf"><button data-a="monat" data-v="-1" aria-label="Voriger Monat">‹</button><b>${m.toLocaleDateString('de-DE', { month: 'long', year: 'numeric' })}</b><button data-a="monat" data-v="1" aria-label="Nächster Monat">›</button></div>
   <div class="monat">${['Mo', 'Di', 'Mi', 'Do', 'Fr', 'Sa', 'So'].map((x) => `<span class="wt">${x}</span>`).join('')}${'<span></span>'.repeat(leer)}${Array.from({ length: n }, (_, i) => { const k = R.isoTag(new Date(m.getFullYear(), m.getMonth(), i + 1)); const t = tage.get(k); return t ? `<button data-a="ansehen" data-v="${esc(t.id)}" aria-label="${i + 1}., ${esc(t.einheitName)}">${i + 1}</button>` : `<span class="${k === heuteTag ? 'heute' : ''}">${i + 1}</span>`; }).join('')}</div>
   ${f.length ? `<ul class="liste">${f.slice(0, ansicht.alle ? undefined : 20).map((t) => `<li><button class="eintrag" data-a="ansehen" data-v="${esc(t.id)}"><span>${esc(t.einheitName)}<small class="leise">${esc(datum(t.start))}</small></span><span class="rechts">${t.status === 'intervall' ? `${minuten(t.ende - t.start)} min` : `Woche ${t.woche}`}<i class="pfeil"></i></span></button></li>`).join('')}</ul>${f.length > 20 && !ansicht.alle ? '<button data-a="alle">Alle zeigen</button>' : ''}` : '<p class="leise">Nach dem ersten Training siehst du es hier.</p>'}`;
 }
