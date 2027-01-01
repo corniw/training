@@ -1,0 +1,81 @@
+/** @OnlyCurrentDoc */ // Das Skript darf nur auf diese eine Tabelle zugreifen.
+// Abgleich der Trainings-App mit dieser Google-Tabelle.
+// Der Schlüssel schützt deine Daten. Gib dieses Skript und die Adresse nicht weiter.
+const SCHLUESSEL = '__SCHLUESSEL__';
+const KOPF = ['Kennung', 'Stand', 'Gelöscht', 'Format', 'Inhalt'];
+
+function doGet() { return ContentService.createTextOutput('Der Abgleich läuft. Trag diese Adresse in der Trainings-App ein.'); }
+
+function doPost(e) {
+  let antwort;
+  const sperre = LockService.getScriptLock();
+  try {
+    const a = JSON.parse(e.postData.contents);
+    if (SCHLUESSEL.length < 32 || a.schluessel !== SCHLUESSEL) antwort = { fehler: 'schluessel' };
+    else if (!sperre.tryLock(20000)) antwort = { fehler: 'besetzt' };
+    else antwort = abgleichen(a);
+  } catch (f) {
+    antwort = { fehler: 'skript', text: String(f) };
+  } finally {
+    sperre.releaseLock();
+  }
+  return ContentService.createTextOutput(JSON.stringify(antwort)).setMimeType(ContentService.MimeType.JSON);
+}
+
+// Erst kommen fremde Änderungen zurück. Geschrieben wird nur, wenn das Gerät auf dem neuesten Stand ist.
+function abgleichen(a) {
+  const mappe = SpreadsheetApp.getActiveSpreadsheet();
+  const blatt = datenblatt(mappe);
+  const n = blatt.getLastRow() - 1;
+  const zeilen = n > 0 ? blatt.getRange(2, 1, n, 5).getValues() : [];
+  const tabelle = blatt.getParent().getId() + ':' + blatt.getSheetId();
+  const stand = zeilen.reduce((m, z) => Math.max(m, Number(z[1]) || 0), 0);
+  const ab = a.tabelle === tabelle && a.stand <= stand ? a.stand : 0;
+  const neu = zeilen.filter((z) => Number(z[1]) > ab).map((z) => ({ k: String(z[0]), geloescht: z[2] === 'ja', format: Number(z[3]), v: String(z[4]) }));
+  if (neu.length || a.tabelle !== tabelle || a.stand > stand) return { tabelle, stand, gespeichert: false, neu };
+  if (!a.aenderungen.length) return { tabelle, stand, gespeichert: true, neu: [] };
+  const wo = new Map(zeilen.map((z, i) => [String(z[0]), i]));
+  const naechster = stand + 1;
+  for (const x of a.aenderungen) {
+    if (x.v && x.v.length > 49000) return { fehler: 'gross' };
+    const zeile = [x.k, naechster, x.geloescht ? 'ja' : '', a.format, x.geloescht ? '' : x.v];
+    if (wo.has(x.k)) { const i = wo.get(x.k); zeilen[i] = zeile; if (a.aenderungen.length < 20) schreibe(blatt, i + 2, [zeile]); } else { wo.set(x.k, zeilen.length); zeilen.push(zeile); }
+  }
+  if (a.aenderungen.length >= 20) schreibe(blatt, 2, zeilen);
+  else if (zeilen.length > n) schreibe(blatt, Math.max(n, 0) + 2, zeilen.slice(Math.max(n, 0)));
+  SpreadsheetApp.flush();
+  try { lesbar(mappe, zeilen); } catch (f) { console.error(f); } // Die Übersicht darf den Abgleich nicht aufhalten
+  return { tabelle, stand: naechster, gespeichert: true, neu: [] };
+}
+
+function schreibe(blatt, ab, zeilen) { blatt.getRange(ab, 1, zeilen.length, zeilen[0].length).setValues(zeilen); }
+
+function datenblatt(mappe) {
+  let b = mappe.getSheetByName('Daten');
+  if (b) return b;
+  b = mappe.insertSheet('Daten');
+  b.getRange('A:A').setNumberFormat('@'); b.getRange('E:E').setNumberFormat('@');
+  schreibe(b, 1, [KOPF]); b.setFrozenRows(1);
+  b.protect().setDescription('Wird von der Trainings-App verwaltet').setWarningOnly(true);
+  return b;
+}
+
+// Zwei Blätter zum Lesen. Änderungen dort haben keine Wirkung auf die App.
+function lesbar(mappe, zeilen) {
+  const da = zeilen.filter((z) => z[2] !== 'ja').map((z) => [String(z[0]), JSON.parse(z[4])]);
+  const baender = new Map(((da.find(([k]) => k === 'einstellungen') || [0, {}])[1].baender || []).map((b) => [b.id, b.name]));
+  const tag = (ms) => Utilities.formatDate(new Date(ms), 'Europe/Vienna', 'yyyy-MM-dd');
+  const text = (x) => (/^[=+\-@]/.test(x || '') ? "'" + x : x || '');
+  const saetze = [];
+  da.filter(([k, t]) => k.startsWith('t:') && t.status === 'fertig').map(([, t]) => t).sort((a, b) => b.start - a.start).forEach((t) => t.uebungen.forEach((u) => u.saetze.forEach((s, i) =>
+    saetze.push([tag(t.start), text(t.einheitName), text(u.name), i + 1, s.warm ? 'ja' : '', s.kg == null ? '' : s.kg, text(s.band ? baender.get(s.band) || 'Band' : ''), s.wdh, s.res == null ? '' : s.res, i ? '' : text(u.notiz)]))));
+  const gewichte = da.filter(([k]) => k.startsWith('g:')).map(([, g]) => [g.datum, g.kg]).sort((a, b) => (a[0] < b[0] ? 1 : -1));
+  fuelle(mappe, 'Sätze', ['Datum', 'Einheit', 'Übung', 'Satz', 'Aufwärmsatz', 'Gewicht kg', 'Band', 'Wiederholungen', 'Reserve', 'Notiz'], saetze);
+  fuelle(mappe, 'Gewicht', ['Datum', 'Gewicht kg'], gewichte);
+}
+
+function fuelle(mappe, name, kopf, zeilen) {
+  const b = mappe.getSheetByName(name) || mappe.insertSheet(name);
+  b.clearContents(); schreibe(b, 1, [kopf]); b.setFrozenRows(1);
+  if (zeilen.length) schreibe(b, 2, zeilen);
+}

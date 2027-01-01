@@ -1,8 +1,9 @@
 import * as R from './regeln.js';
 import * as DB from './speicher.js';
 import * as I from './intervall.js';
+import * as A from './abgleich.js';
 
-const VERSION = '1.5.0';
+const VERSION = '1.6.0';
 const STANDARD = { ablagen: false, stange: 20, scheiben: [], khSprung: 2, baender: [], ton: true, lautlos: true, vibration: true, wach: true, design: 'dunkel', groesse: null, startgewicht: null, eiweiss: null, letzterExport: null };
 const TAG = 864e5;
 
@@ -36,7 +37,7 @@ const pauseText = (u) => (u.pause[0] < 60 ? `${bereich(u.pause)} s` : `${bereich
 let meldungUhr;
 function melde(t) { $('#meldung').textContent = t; clearTimeout(meldungUhr); meldungUhr = setTimeout(() => { $('#meldung').textContent = ''; }, 3500); }
 async function sicher(p) {
-  try { await p; return true; } catch (e) { console.error(e); frage('Speichern fehlgeschlagen', '<p>Dein letzter Eintrag ist nicht gesichert. Prüfe den freien Speicher auf dem Gerät und versuch es noch einmal.</p>', [['ok', 'Verstanden', 'haupt']]); return false; }
+  try { await p; abgleichBald(); return true; } catch (e) { console.error(e); frage('Speichern fehlgeschlagen', '<p>Dein letzter Eintrag ist nicht gesichert. Prüfe den freien Speicher auf dem Gerät und versuch es noch einmal.</p>', [['ok', 'Verstanden', 'haupt']]); return false; }
 }
 
 /** Dialog mit Knöpfen. Ergebnis: Wert des Knopfs oder null. */
@@ -51,6 +52,95 @@ function frage(titel, html, knoepfe) {
     d.onclose = () => { d.onclose = null; ok(wert); };
     d.showModal();
   });
+}
+
+// ---------- Abgleich zwischen Geräten ----------
+
+let ab = null; // { url, schluessel, tabelle, stand, basis, zuletzt } oder null. Ohne url ist die Einrichtung noch offen.
+let abUhr; let abLaeuft = false; let abFehler = ''; let skript = '';
+const verbunden = () => Boolean(ab?.url);
+const abStoert = () => iv || ansicht.bearbeiten || ansicht.abschluss || ansicht.kater || $('#dialog').open || document.activeElement?.matches('#main input:not([type=checkbox]), #main textarea, #main select');
+
+function abgleichBald(ms = 3000) { if (!verbunden()) return; clearTimeout(abUhr); abUhr = setTimeout(() => abgleichen(), ms); }
+
+/** Holt fremde Änderungen und schickt die eigenen. Die App funktioniert auch ohne Verbindung weiter. */
+async function abgleichen(vonHand = false) {
+  if (!verbunden() || abLaeuft || !S) return false;
+  if (!navigator.onLine && !vonHand) return false;
+  if (!vonHand && abStoert()) { abgleichBald(20000); return false; }
+  clearTimeout(abUhr);
+  abLaeuft = true; abZeigen(); const mit = ab; let ok = false; let anders = 0; let spaeter = false;
+  try {
+    for (let i = 0; i < 6 && !ok; i += 1) {
+      const gesendet = A.aenderungen(S, ab.basis);
+      const a = await A.rufe(ab, { tabelle: ab.tabelle, stand: ab.stand, aenderungen: gesendet });
+      if (ab !== mit) return false; // inzwischen getrennt
+      if (!vonHand && a.neu.length && abStoert()) { spaeter = true; break; }
+      const vorher = S; let neu = S; let basis;
+      if (a.gespeichert) { basis = A.basisNach(ab.basis, gesendet); ok = true; } else {
+        const e = A.einarbeiten(S, a.tabelle === ab.tabelle && a.stand >= ab.stand ? ab.basis : {}, a.neu, originalPlan);
+        basis = e.basis; neu = e.S; anders += e.anders;
+      }
+      const stand = { ...ab, tabelle: a.tabelle, stand: a.stand, basis, ...(ok ? { zuletzt: Date.now() } : {}) };
+      // Zuerst im Arbeitsspeicher, damit Eingaben während des Speicherns auf dem neuen Stand landen
+      if (neu !== vorher) { S = neu; plan = R.mitPlanAenderungen(originalPlan, S.planAenderungen); }
+      await DB.abgleichSpeichern(vorher, neu, stand);
+      if (ab !== mit) return false;
+      Object.assign(ab, stand);
+    }
+    abFehler = ok || spaeter ? '' : 'Gerade ändern mehrere Geräte gleichzeitig. Versuch es gleich noch einmal.';
+  } catch (e) { console.warn(e); abFehler = e.message; } finally { abLaeuft = false; }
+  if (anders && !ansicht.training && !abStoert()) zeige(); else abZeigen();
+  if (spaeter) abgleichBald(20000); else if (ok && A.aenderungen(S, ab.basis).length) abgleichBald();
+  return ok;
+}
+
+function abStatus() {
+  if (abLaeuft) return 'Gleicht ab …';
+  if (abFehler) return `<span class="fehler">${esc(abFehler)}</span>`;
+  return ab?.zuletzt ? `Zuletzt abgeglichen: ${esc(new Date(ab.zuletzt).toLocaleString('de-AT', { day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit' }))}` : 'Noch nicht abgeglichen.';
+}
+function abZeigen() { const el = $('#abstatus'); if (el) el.innerHTML = abStatus(); }
+
+function abAnsicht() {
+  if (verbunden()) return `<h2>Geräte abgleichen</h2><p>Dieses Gerät ist mit deiner Google-Tabelle verbunden.</p><p class="klein leise" id="abstatus" role="status">${abStatus()}</p>
+    <div class="reihe"><button data-a="abJetzt">Jetzt abgleichen</button><button data-a="abCode">Weiteres Gerät verbinden</button></div><button class="text gefahr" data-a="abTrennen">Dieses Gerät trennen</button>`;
+  return `<h2>Geräte abgleichen</h2><p>Mehrere Geräte nutzen dieselben Einträge. Sie liegen dann zusätzlich in einer Google-Tabelle in deinem Konto. Fotos bleiben auf dem Gerät.</p>
+    <div class="reihe"><button data-a="abEinrichten">Google-Tabelle einrichten</button><button data-a="abVerbinden">Mit Code verbinden</button></div>`;
+}
+const skriptLaden = async () => { skript ||= await fetch('abgleich-skript.txt').then((r) => (r.ok ? r.text() : '')).catch(() => ''); };
+async function kopiere(text, fertig) { try { await navigator.clipboard.writeText(text); melde(fertig); return true; } catch { melde('Kopieren hat nicht geklappt.'); return false; } }
+
+async function abEinrichten() {
+  await skriptLaden();
+  if (!skript) { melde('Das Skript lässt sich gerade nicht laden.'); return; }
+  if (!ab) { const n = { url: null, schluessel: A.neuerSchluessel(), tabelle: null, stand: 0, basis: {} }; if (!await sicher(DB.zustandSpeichern('abgleich', n))) return; ab = n; }
+  const w = await frage('Google-Tabelle einrichten', `<p>Das geht am Computer am einfachsten. Nimm dein privates Google-Konto.</p>
+    <ol class="schritte"><li>Leg eine leere Google-Tabelle an, zum Beispiel „Training“.</li><li>Öffne dort „Erweiterungen“, dann „Apps Script“.</li><li>Lösch den vorhandenen Text, füg das kopierte Skript ein und speichere.</li><li>Klick auf „Bereitstellen“, dann „Neue Bereitstellung“. Wähle als Typ „Web-App“.</li><li>Stell „Ausführen als“ auf dich selbst und „Zugriff“ auf „Jeder“. Der Schlüssel im Skript schützt deine Daten.</li><li>Klick auf „Bereitstellen“ und erlaube den Zugriff. Warnt Google vor einer nicht überprüften App, ist dein eigenes Skript gemeint: „Erweitert“, dann „Öffnen“. Kopiere zum Schluss die Adresse der Web-App.</li></ol>`, [['skript', 'Skript kopieren', 'haupt'], ['adresse', 'Adresse eintragen'], ['nein', 'Schließen']]);
+  if (w === 'skript') { await kopiere(skript.replace('__SCHLUESSEL__', ab.schluessel), 'Skript kopiert'); return abEinrichten(); }
+  if (w === 'adresse') return abVerbinden();
+}
+async function abVerbinden() {
+  const w = await frage('Verbinden', `<label class="feld"><span>Adresse der Web-App oder Verbindungscode</span><input id="abText" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="https://script.google.com/…"></label><p class="klein leise">Danach werden die Einträge von diesem Gerät und aus der Tabelle zusammengeführt. Speichere vorher eine Sicherung.</p>`, [['ja', 'Verbinden', 'haupt'], ['nein', 'Abbrechen']]);
+  if (w !== 'ja') return;
+  const v = A.leseVerbindung($('#abText').value, ab?.schluessel);
+  if (!v) { await frage('Das passt nicht', '<p>Die Adresse beginnt mit https://script.google.com/ und endet mit /exec. Auf einem weiteren Gerät brauchst du den ganzen Verbindungscode.</p>', [['ok', 'Verstanden', 'haupt']]); return; }
+  const vorher = ab;
+  ab = { ...v, tabelle: null, stand: 0, basis: {} }; abFehler = '';
+  melde('Verbindet …');
+  if (await abgleichen(true)) { melde('Verbunden'); zeige(); return; }
+  // Ohne ersten Erfolg bleibt das Gerät getrennt. Der Schlüssel zum kopierten Skript bleibt erhalten.
+  const text = abFehler || 'Der Abgleich hat nicht geklappt.'; const zurueck = vorher || null;
+  if (!ab.tabelle) { ab = zurueck; abFehler = ''; } zeige();
+  await frage('Nicht verbunden', `<p>${esc(text)}</p>`, [['ok', 'Verstanden', 'haupt']]);
+}
+async function abCode() {
+  const w = await frage('Weiteres Gerät verbinden', '<p>Kopiere den Code und öffne die Trainings-App auf dem anderen Gerät. Dort unter Einstellungen „Mit Code verbinden“ antippen und ihn einfügen.</p><p class="klein leise">Wer den Code hat, kann deine Einträge lesen und ändern. Schick ihn nur an dich selbst.</p>', [['ja', 'Code kopieren', 'haupt'], ['nein', 'Schließen']]);
+  if (w === 'ja') await kopiere(`${ab.url}#${ab.schluessel}`, 'Code kopiert');
+}
+async function abTrennen() {
+  if (await frage('Gerät trennen?', '<p>Die Einträge bleiben auf diesem Gerät und in der Google-Tabelle. Neue Änderungen werden nicht mehr übertragen.</p>', [['nein', 'Abbrechen', 'haupt'], ['ja', 'Trennen', 'gefahr']]) !== 'ja') return;
+  ab = null; abFehler = ''; clearTimeout(abUhr); await sicher(DB.zustandSpeichern('abgleich', null)); zeige();
 }
 
 // ---------- Heute ----------
@@ -818,7 +908,8 @@ function einstAnsicht() {
   <h3>Bänder, stärkste Hilfe zuerst</h3>${e.baender.map((b, i) => `<div class="band"><input data-i="bandname" data-v="${i}" value="${esc(b.name)}" maxlength="40" aria-label="Name des Bands ${i + 1}"><button data-a="bandhoch" data-v="${i}" aria-label="${esc(b.name)} nach oben" ${i ? '' : 'disabled'}>↑</button><button data-a="bandrunter" data-v="${i}" aria-label="${esc(b.name)} nach unten" ${i < e.baender.length - 1 ? '' : 'disabled'}>↓</button><button class="weg" data-a="bandweg" data-v="${i}" aria-label="${esc(b.name)} löschen">×</button></div>`).join('')}<button data-a="bandneu">Band hinzufügen</button>
   <h2>Training</h2>${sch('ton', 'Ton am Ende der Pause')}${sch('lautlos', 'Ton auch im Lautlos-Modus')}<button data-a="tontest">Ton testen</button><p class="klein leise">„Auch im Lautlos-Modus“ betrifft das iPhone. Laufende Musik kann dadurch anhalten. Ohne diese Einstellung bleibt der Ton stumm, solange das iPhone auf lautlos steht.</p>${sch('vibration', 'Vibration am Ende der Pause')}${sch('wach', 'Bildschirm beim Training anlassen')}<p class="klein leise">Bei gesperrtem Bildschirm kommt kein Signal. Die Restzeit stimmt trotzdem, wenn du zurückkehrst. Auf dem iPhone gibt es keine Vibration.</p>
   <h3>Design</h3>${waehler('design', 'Design', e.design, [['dunkel', 'Dunkel'], ['hell', 'Hell']])}
-  <h2>Körper</h2><p class="klein leise">Freiwillig. Bleibt auf diesem Gerät.</p>${feld('groesse', 'Größe in cm', e.groesse)}${feld('startgewicht', 'Startgewicht in kg', e.startgewicht)}${feld('eiweiss', 'Eiweißziel in g pro Tag', e.eiweiss)}${e.startgewicht ? `<p class="klein leise">Orientierung aus dem Plan: ${z(e.startgewicht * 1.54, 0)} bis ${z(e.startgewicht * 2.2, 0)} g.</p>` : ''}
+  <h2>Körper</h2><p class="klein leise">Freiwillig.</p>${feld('groesse', 'Größe in cm', e.groesse)}${feld('startgewicht', 'Startgewicht in kg', e.startgewicht)}${feld('eiweiss', 'Eiweißziel in g pro Tag', e.eiweiss)}${e.startgewicht ? `<p class="klein leise">Orientierung aus dem Plan: ${z(e.startgewicht * 1.54, 0)} bis ${z(e.startgewicht * 2.2, 0)} g.</p>` : ''}
+  ${abAnsicht()}
   <h2>Sicherung</h2><p>${e.letzterExport ? `Letzte Sicherung: ${esc(datum(e.letzterExport, { day: 'numeric', month: 'long', year: 'numeric' }))}.` : 'Noch keine Sicherung.'} ${dauerhaft === true ? 'Der Browser hat dauerhaften Speicher zugesagt.' : 'Der Browser sichert den Speicher nicht dauerhaft zu. Sichere regelmäßig.'}</p><div class="reihe"><button data-a="export">Sicherung speichern</button><button data-a="import">Sicherung laden</button><button data-a="csv">Tabelle für Excel</button></div><input type="file" id="datei" accept=".json,application/json" hidden>
   <h2>Programm</h2><p>Du bist in Woche ${R.wochenNummer(p)}.</p><div class="reihe"><button data-a="setzen">Woche und Einheit ändern</button><button data-a="neustart">Programm neu beginnen</button></div>
   <h2>Daten löschen</h2><button class="gefahr" data-a="alles">Alles löschen</button><p class="klein leise">Version ${VERSION}</p>`;
@@ -864,10 +955,11 @@ async function importieren(datei) {
     return;
   }
   const f = d.trainings.filter((t) => t.status === 'fertig').sort((a, b) => a.start - b.start);
-  const w = await frage('Sicherung laden', `<p>${f.length} Trainings${f.length ? ` von ${esc(datum(f[0].start, { day: 'numeric', month: 'short', year: 'numeric' }))} bis ${esc(datum(f.at(-1).start, { day: 'numeric', month: 'short', year: 'numeric' }))}` : ''} und ${d.gewichte.length} Gewichtseinträge.</p><p>Auf diesem Gerät: ${fertige().length} Trainings und ${S.gewichte.length} Gewichtseinträge.</p>`, [['misch', 'Zusammenführen', 'haupt'], ['ersetz', 'Alles hier ersetzen', 'gefahr'], ['nein', 'Abbrechen']]);
+  const w = await frage('Sicherung laden', `<p>${f.length} Trainings${f.length ? ` von ${esc(datum(f[0].start, { day: 'numeric', month: 'short', year: 'numeric' }))} bis ${esc(datum(f.at(-1).start, { day: 'numeric', month: 'short', year: 'numeric' }))}` : ''} und ${d.gewichte.length} Gewichtseinträge.</p><p>Auf diesem Gerät: ${fertige().length} Trainings und ${S.gewichte.length} Gewichtseinträge.</p>${verbunden() ? '<p>Beim Ersetzen wird dieses Gerät vom Abgleich getrennt.</p>' : ''}`, [['misch', 'Zusammenführen', 'haupt'], ['ersetz', 'Alles hier ersetzen', 'gefahr'], ['nein', 'Abbrechen']]);
   if (w !== 'misch' && w !== 'ersetz') return;
   const neu = w === 'misch' ? R.zusammenfuehren(S, d) : { trainings: d.trainings, gewichte: d.gewichte, programm: d.programm, ziele: d.ziele, planAenderungen: d.planAenderungen, einstellungen: { ...STANDARD, ...d.einstellungen } };
-  if (await sicher(DB.allesErsetzen(neu))) { S = neu; plan = R.mitPlanAenderungen(originalPlan, S.planAenderungen); design(); melde('Sicherung geladen'); ansicht = { tab: 'heute' }; zeige(true); }
+  const weiter = w === 'misch' ? ab : null; // Beim Ersetzen bleiben Tabelle und andere Geräte unberührt
+  if (await sicher(DB.allesErsetzen(neu))) { ab = weiter; if (weiter) await sicher(DB.zustandSpeichern('abgleich', weiter)); S = neu; plan = R.mitPlanAenderungen(originalPlan, S.planAenderungen); design(); melde('Sicherung geladen'); ansicht = { tab: 'heute' }; zeige(true); }
 }
 async function programmSetzen() {
   if (laufend()) { melde('Beende zuerst das laufende Training.'); return; }
@@ -1036,6 +1128,7 @@ function zeige(oben = false) {
 }
 
 const aktionen = {
+  abEinrichten, abVerbinden, abCode, abTrennen, async abJetzt() { if (await abgleichen(true)) melde('Abgeglichen'); },
   intervall() { ansicht = { tab: 'heute', intervall: true }; zeige(true); },
   ivVorlage(v) { const [aktiv, pause] = v.split('-').map(Number); return ivSetzen({ aktiv, pause }); },
   ivPlus: (k) => ivSetzen({ [k]: I.begrenze(k, ivConf()[k] + (k === 'runden' ? 1 : 5)) }),
@@ -1113,9 +1206,9 @@ const aktionen = {
   setzen: programmSetzen,
   async neustart() { if (laufend()) { melde('Beende zuerst das laufende Training.'); return; } if (await frage('Programm neu beginnen?', '<p>Du startest wieder in Woche 1. Dein Verlauf bleibt erhalten.</p>', [['nein', 'Abbrechen', 'haupt'], ['ja', 'Neu beginnen']]) !== 'ja') return; await speichereProg(R.programmSetzen(S.programm, 0, 1, [])); ansicht = { tab: 'heute' }; zeige(true); },
   async alles() {
-    if (await frage('Alles löschen?', '<p>Alle Trainings, Gewichte, Ziele, Fotos, Planänderungen und Einstellungen verschwinden von diesem Gerät. Speichere vorher eine Sicherung.</p>', [['nein', 'Abbrechen', 'haupt'], ['ja', 'Weiter', 'gefahr']]) !== 'ja') return;
+    if (await frage('Alles löschen?', `<p>Alle Trainings, Gewichte, Ziele, Fotos, Planänderungen und Einstellungen verschwinden von diesem Gerät. Speichere vorher eine Sicherung.</p>${verbunden() ? '<p>Die Google-Tabelle und andere Geräte behalten ihre Einträge. Dieses Gerät wird getrennt.</p>' : ''}`, [['nein', 'Abbrechen', 'haupt'], ['ja', 'Weiter', 'gefahr']]) !== 'ja') return;
     if (await frage('Wirklich endgültig löschen?', '<p>Danach hilft nur noch eine Sicherung.</p>', [['nein', 'Abbrechen', 'haupt'], ['ja', 'Endgültig löschen', 'gefahr']]) !== 'ja') return;
-    const neu = { trainings: [], ziele: [], planAenderungen: [], gewichte: [], programm: R.neuesProgramm(), einstellungen: structuredClone(STANDARD) }; if (await sicher(DB.allesErsetzen(neu, true))) { S = neu; fotos = []; plan = R.mitPlanAenderungen(originalPlan, []); design(); ansicht = { tab: 'heute' }; zeige(true); }
+    const neu = { trainings: [], ziele: [], planAenderungen: [], gewichte: [], programm: R.neuesProgramm(), einstellungen: structuredClone(STANDARD) }; if (await sicher(DB.allesErsetzen(neu, true))) { ab = null; S = neu; fotos = []; plan = R.mitPlanAenderungen(originalPlan, []); design(); ansicht = { tab: 'heute' }; zeige(true); }
   },
   async tzeit(v) { const t = laufend(); t.timer.bis += Number(v) * 1000; timerZeigen(); await speichereTraining(t); }, async tweg() { const t = laufend(); t.timer = null; timerZeigen(); await speichereTraining(t); },
   update() { updateWill = true; wartend?.postMessage('uebernehmen'); },
@@ -1156,7 +1249,8 @@ document.addEventListener('change', async (e) => {
 document.addEventListener('visibilitychange', () => {
   // Im Hintergrund gibt es keine Töne, deshalb hält das Intervalltraining an
   if (document.visibilityState === 'hidden') { audioAlt = true; if (iv?.seit) ivAnhalten(); }
-  wachHalten(); timerZeigen(); });
+  wachHalten(); timerZeigen(); if (S) abgleichBald(500); });
+window.addEventListener('online', () => abgleichBald(500));
 setInterval(timerZeigen, 250);
 setInterval(ivTakt, 100);
 
@@ -1179,11 +1273,13 @@ async function los() {
     fotos = (await DB.fotosLesen()).sort((a, b) => b.tag.localeCompare(a.tag) || b.zeit - a.zeit);
     plan = R.mitPlanAenderungen(originalPlan, d.planAenderungen);
     S = { ziele: d.ziele, planAenderungen: d.planAenderungen, trainings: d.trainings, gewichte: d.gewichte, programm: d.programm || R.neuesProgramm(), einstellungen: { ...structuredClone(STANDARD), ...d.einstellungen } };
+    ab = d.abgleich;
     if (!d.programm) await DB.zustandSpeichern('programm', S.programm);
     design();
     const t = laufend(); if (t) oeffneTraining(t); else zeige();
     try { dauerhaft = await navigator.storage?.persisted?.() || await navigator.storage?.persist?.() || false; } catch { dauerhaft = false; }
     if (ansicht.tab === 'einst') zeige();
+    abgleichBald(300);
   } catch (e) {
     console.error(e); $('#main').innerHTML = `<h1>Start nicht möglich</h1><p>${esc(e.message)}</p><p>Deine Einträge wurden nicht verändert. Lade die Seite neu. Im privaten Modus funktioniert die App eventuell nicht.</p>`;
   }

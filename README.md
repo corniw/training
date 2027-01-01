@@ -1,6 +1,6 @@
 # Training
 
-Web-App zum Abarbeiten und Protokollieren eines 10-Wochen-Plans. Alle Einträge bleiben auf dem Gerät. Hier liegt nur der Programmcode mit dem Plan.
+Web-App zum Abarbeiten und Protokollieren eines 10-Wochen-Plans. Alle Einträge liegen auf dem Gerät und auf Wunsch zusätzlich in einer eigenen Google-Tabelle. Hier liegt nur der Programmcode mit dem Plan.
 
 ## Veröffentlichen
 
@@ -22,6 +22,14 @@ Unter Einstellungen „Sicherung speichern“ antippen und die Datei in der eige
 
 Sicherungen enthalten persönliche Daten. Nicht in dieses Repository hochladen.
 
+## Mehrere Geräte abgleichen
+
+In der App unter Einstellungen „Google-Tabelle einrichten“ antippen und den Schritten folgen. Das kopierte Skript enthält einen persönlichen Schlüssel: nicht weitergeben und nicht in dieses Repository hochladen. Weitere Geräte verbindest du mit dem Code aus „Weiteres Gerät verbinden“.
+
+Die App arbeitet auch ohne Internet und gleicht später ab. Ein laufendes Training wird erst nach dem Abschluss übertragen. Fotos, Design und Töne bleiben auf dem Gerät. Das Blatt „Daten“ verwaltet die App, „Sätze“ und „Gewicht“ sind nur zum Lesen.
+
+Ändert sich `abgleich-skript.txt`, muss das Skript in der Tabelle neu eingefügt und als neue Version derselben Bereitstellung veröffentlicht werden.
+
 ## Aktualisieren
 
 1. Vorher eine Sicherung speichern.
@@ -35,6 +43,7 @@ Sicherungen enthalten persönliche Daten. Nicht in dieses Repository hochladen.
 | `trainingsplan.json` | Plan mit Übungen, Sätzen und Richtwerten |
 | `regeln.js` | Programmablauf und Vorschläge |
 | `intervall.js` | Ablauf des Intervalltrainings |
+| `abgleich.js`, `abgleich-skript.txt` | Abgleich mit der Google-Tabelle und das Skript dafür |
 | `speicher.js` | Speicherung auf dem Gerät |
 | `app.js`, `style.css`, `index.html` | Oberfläche |
 | `sw.js`, `manifest.webmanifest`, `icon-*.png` | Offline-Betrieb und Installation |

@@ -1,4 +1,4 @@
-// Speicherung nur auf diesem Gerät (IndexedDB).
+// Speicherung auf diesem Gerät (IndexedDB).
 // Eindeutiger Name, weil sich alle Seiten unter corniw.github.io denselben Speicherbereich teilen.
 const DB_NAME = 'corniw-training-app';
 const LAEDEN = ['trainings', 'gewichte', 'zustand'];
@@ -41,7 +41,8 @@ export function allesLesen() {
     const e = t.objectStore('zustand').get('einstellungen');
     const aenderungen = t.objectStore('zustand').get('planAenderungen');
     const ziele = t.objectStore('zustand').get('ziele');
-    t.oncomplete = () => ok({ ziele: ziele.result || [], planAenderungen: aenderungen.result || [], trainings: a.result, gewichte: b.result, programm: p.result, einstellungen: e.result });
+    const abgleich = t.objectStore('zustand').get('abgleich');
+    t.oncomplete = () => ok({ abgleich: abgleich.result || null, ziele: ziele.result || [], planAenderungen: aenderungen.result || [], trainings: a.result, gewichte: b.result, programm: p.result, einstellungen: e.result });
     t.onerror = () => nein(t.error);
   });
 }
@@ -120,3 +121,15 @@ export const allesErsetzen = (d, fotosLoeschen = false) => schreiben((t) => {
   if (d.programm) t.objectStore('zustand').put(d.programm, 'programm');
   if (d.einstellungen) t.objectStore('zustand').put(d.einstellungen, 'einstellungen');
 }, fotosLoeschen ? [...LAEDEN, 'fotos'] : LAEDEN);
+
+/** Übernimmt fremde Änderungen und den Stand des Abgleichs in einem Schritt. Schreibt nur, was sich geändert hat. */
+export const abgleichSpeichern = (alt, neu, abgleich) => schreiben((t) => {
+  for (const [feld, kennung] of [['trainings', 'id'], ['gewichte', 'datum']]) {
+    if (alt[feld] === neu[feld]) continue;
+    const laden = t.objectStore(feld); const vorher = new Map(alt[feld].map((x) => [x[kennung], x]));
+    for (const x of neu[feld]) { if (vorher.get(x[kennung]) !== x) laden.put(x); vorher.delete(x[kennung]); }
+    for (const k of vorher.keys()) laden.delete(k);
+  }
+  for (const k of ['ziele', 'planAenderungen', 'programm', 'einstellungen']) if (alt[k] !== neu[k]) t.objectStore('zustand').put(neu[k], k);
+  t.objectStore('zustand').put(abgleich, 'abgleich');
+});

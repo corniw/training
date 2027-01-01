@@ -289,3 +289,7 @@ main:has(.iv) { padding: 0; max-width: none; }
 
 @media (min-width: 46rem) { .held { margin-top: 0; padding-top: 24px; border-radius: 28px; } }
 @media (max-width: 359px) { main { padding-inline: 16px; } .held { margin-inline: -16px; padding-inline: 16px; } .paar .stufe { grid-template-columns: 40px minmax(0, 1fr) 40px; } h1 { font-size: 1.875rem; } .timer button { padding-inline: 10px; } }
+
+/* Einrichtung in Schritten */
+.schritte { margin: 12px 0; padding-left: 24px; }
+.schritte li { margin-top: 8px; padding-left: 4px; }
