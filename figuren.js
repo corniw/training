@@ -360,7 +360,7 @@ const ECKEN = 'attribute vec2 p; varying vec2 v; void main() { v = p; gl_Positio
 // Der Körper ist eine Abstandsfunktion aus weich verbundenen Kapseln und Ellipsoiden. Jeder Bildpunkt tastet sich an die Oberfläche heran.
 const PUNKTE = `precision highp float;
 varying vec2 v; uniform vec4 A[${KAPSELN}]; uniform vec4 B[${KAPSELN}]; uniform float F[${KAPSELN}]; uniform vec3 M[4]; uniform vec3 X[9];
-uniform vec3 rechts, hoch, tief; uniform vec2 masse; uniform vec4 S[${STANGEN}], T[${STANGEN}], K[${POLSTERZAHL}], L[${POLSTERZAHL}]; uniform float stangen, polster, pixel, blickhoehe; uniform vec4 kugel;
+uniform vec3 rechts, hoch, tief; uniform vec2 masse; uniform vec4 S[${STANGEN}], T[${STANGEN}], K[${POLSTERZAHL}], L[${POLSTERZAHL}]; uniform float stangen, polster, pixel, blickhoehe; uniform vec2 versatz; uniform vec4 kugel;
 // Der Muskelbauch sitzt im oberen Drittel, zum Beispiel bei der Wade
 float kapsel(vec3 p, vec4 a, vec4 b, float f) { vec3 q = p - a.xyz, d = b.xyz - a.xyz; float h = clamp(dot(q, d) / dot(d, d), 0., 1.); return length(q - d * h) - mix(a.w, b.w, h) - fract(f) * 67.5 * h * (1. - h) * (1. - h); }
 float oval(vec3 q, vec3 r) { float a = length(q / r), b = length(q / (r * r)); return a * (a - 1.) / max(b, .0001); }
@@ -391,7 +391,7 @@ float feld(vec3 p) {
 }
 float schatten(vec3 p, vec3 l) { float s = 1., t = 1.5; for (int i = 0; i < 14; i++) { float d = feld(p + l * t); s = min(s, 7. * d / t); t += clamp(d, 1.5, 8.); if (s < .02 || t > 85.) break; } return clamp(s, 0., 1.); }
 void main() {
-  vec3 o = vec3(0., blickhoehe, 0.) + rechts * v.x * masse.x + hoch * v.y * masse.y - tief * 110.;
+  vec3 o = vec3(0., blickhoehe, 0.) + rechts * (v.x * masse.x + versatz.x) + hoch * (v.y * masse.y + versatz.y) - tief * 110.;
   vec3 l = normalize(rechts * -.5 + vec3(0., 1., 0.) - tief * .6);
   float t = 20., d = 0., nah = 1e3; bool da = false;
   // Strahlen, die am Körper vorbeigehen, sparen sich die Suche
@@ -438,7 +438,7 @@ function bereit() {
   if (!gl.getProgramParameter(prog, gl.LINK_STATUS)) { console.error('Figur:', gl.getProgramInfoLog(prog), gl.getAttachedShaders(prog).map((s) => gl.getShaderInfoLog(s)).join(' ')); gl = null; return null; }
   gl.useProgram(prog); gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer()); gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 1, -1, -1, 1, 1, 1]), gl.STATIC_DRAW);
   const p = gl.getAttribLocation(prog, 'p'); gl.enableVertexAttribArray(p); gl.vertexAttribPointer(p, 2, gl.FLOAT, false, 0, 0);
-  orte = Object.fromEntries(['A', 'B', 'F', 'M', 'X', 'rechts', 'hoch', 'tief', 'masse', 'S', 'T', 'K', 'L', 'stangen', 'polster', 'pixel', 'blickhoehe', 'kugel'].map((n) => [n, gl.getUniformLocation(prog, n)]));
+  orte = Object.fromEntries(['A', 'B', 'F', 'M', 'X', 'rechts', 'hoch', 'tief', 'masse', 'S', 'T', 'K', 'L', 'stangen', 'polster', 'pixel', 'blickhoehe', 'versatz', 'kugel'].map((n) => [n, gl.getUniformLocation(prog, n)]));
   // Nach längerer Zeit im Hintergrund kann das Handy den Grafikspeicher leeren. Dann beim nächsten Bild neu anfangen.
   c.addEventListener('webglcontextlost', () => { gl = undefined; });
   return gl;
@@ -456,19 +456,42 @@ function zeichne(auftraege) {
   for (const { ziel, x: links, y: oben } of auftraege) { const k = ziel.getContext('2d'); k.clearRect(0, 0, ziel.width, ziel.height); k.drawImage(g, links, oben, ziel.width, ziel.height, 0, 0, ziel.width, ziel.height); }
 }
 
-function male({ ziel, f, t, anteil, sicht }) {
+const kamera = (f, sicht) => {
+  const dreh = (sicht ?? f.sicht ?? 26) * GRAD; const kipp = (f.boden ? 17 : 11) * GRAD;
+  const rechts = [Math.cos(dreh), 0, -Math.sin(dreh)]; const tief = [-Math.sin(dreh) * Math.cos(kipp), -Math.sin(kipp), -Math.cos(dreh) * Math.cos(kipp)];
+  return { rechts, tief, hoch: kreuz(rechts, tief), blickhoehe: f.mitte ?? (f.boden ? 24 : 49) };
+};
+
+/** Ausschnitt, in den die Figur samt Geräten während der ganzen Bewegung genau passt. */
+const rahmen = new Map();
+function rahmenVon(f) {
+  if (rahmen.has(f)) return rahmen.get(f);
+  const { rechts, hoch, blickhoehe } = kamera(f); const grenzen = [Infinity, -Infinity, Infinity, -Infinity];
+  const dazu = (ort, radius) => { const o = plus(ort, [0, blickhoehe, 0], -1); [rechts, hoch].forEach((achse, i) => { const w = o[0] * achse[0] + o[1] * achse[1] + o[2] * achse[2]; grenzen[i * 2] = Math.min(grenzen[i * 2], w - radius); grenzen[i * 2 + 1] = Math.max(grenzen[i * 2 + 1], w + radius); }); };
+  const n = f.teile ? f.teile.length : 1;
+  for (let i = 0; i < n; i++) for (let j = 0; j < 20; j++) {
+    const k = f.teile ? koerper(f.teile[i][2](j / 20)) : koerper(f.haltung(j / 20));
+    for (const x of k.teile) { dazu(x[0], x[1]); dazu(x[2], x[3]); }
+    dazu(k.mitten[3], 8);
+    for (const x of geraete(f, k)) if (x.s) { dazu(x.s[0], x.s[2]); dazu(x.s[1], x.s[2]); } else for (const a of [-1, 1]) for (const b of [-1, 1]) dazu(plus(plus(x.k[0], [Math.cos(x.k[2]) * x.k[1][0], Math.sin(x.k[2]) * x.k[1][0], 0], a), [0, 0, x.k[1][2]], b), 1);
+  }
+  const [l, re, u, o] = grenzen; const e = { breite: (re - l) / 2 + 4, hoehe: (o - u) / 2 + 4, versatz: [(l + re) / 2, (u + o) / 2] };
+  rahmen.set(f, e); return e;
+}
+
+function male({ ziel, f, t, anteil, sicht, nah }) {
   const b = ziel.width; const h = ziel.height;
   const k = stand(f, t, anteil); const { teile, becken, brust, kopf, mitten } = k; const dazu = geraete(f, k); const stangen = dazu.filter((x) => x.s).map((x) => x.s); const polster = dazu.filter((x) => x.k).map((x) => x.k);
-  const dreh = (sicht ?? f.sicht ?? 26) * GRAD; const kipp = (f.boden ? 17 : 11) * GRAD; const hoehe = f.hoehe ?? (f.boden ? 50 : 59);
-  const rechts = [Math.cos(dreh), 0, -Math.sin(dreh)]; const tief = [-Math.sin(dreh) * Math.cos(kipp), -Math.sin(kipp), -Math.cos(dreh) * Math.cos(kipp)];
+  const { rechts, tief, hoch, blickhoehe } = kamera(f, sicht); const passend = nah && rahmenVon(f);
+  const hoehe = passend ? Math.max(passend.hoehe, passend.breite * h / b) : f.hoehe ?? (f.boden ? 50 : 59);
   gl.uniform4fv(orte.A, teile.flatMap((x) => [...x[0], x[1]])); gl.uniform4fv(orte.B, teile.flatMap((x) => [...x[2], x[3]])); gl.uniform1fv(orte.F, teile.map((x) => x[4]));
   gl.uniform3fv(orte.M, mitten.flat()); gl.uniform3fv(orte.X, [becken, brust, kopf].flatMap((x) => [...x.f, ...x.u, ...x.q]));
-  gl.uniform3fv(orte.rechts, rechts); gl.uniform3fv(orte.tief, tief); gl.uniform3fv(orte.hoch, kreuz(rechts, tief));
+  gl.uniform3fv(orte.rechts, rechts); gl.uniform3fv(orte.tief, tief); gl.uniform3fv(orte.hoch, hoch); gl.uniform2f(orte.versatz, ...(passend ? passend.versatz : [0, 0]));
   const punkte = [...teile.flatMap((x) => [x[0], x[2]]), mitten[3], ...stangen.flatMap((x) => [x[0], x[1]]), ...polster.flatMap((x) => [-1, 1].map((n) => plus(x[0], [Math.cos(x[2]) * x[1][0], Math.sin(x[2]) * x[1][0], x[1][2]], n)))]; const m = [0, 1, 2].map((i) => (Math.min(...punkte.map((p) => p[i])) + Math.max(...punkte.map((p) => p[i]))) / 2);
   gl.uniform4f(orte.kugel, ...m, Math.max(...punkte.map((p) => Math.hypot(...plus(p, m, -1)))) + (stangen.length ? 11 : 8));
   gl.uniform2f(orte.masse, hoehe * b / h, hoehe); if (stangen.length) { gl.uniform4fv(orte.S, stangen.flatMap((x) => [...x[0], x[2]])); gl.uniform4fv(orte.T, stangen.flatMap((x) => [...x[1], x[3]])); }
   if (polster.length) { gl.uniform4fv(orte.K, polster.flatMap((x) => [...x[0], x[2]])); gl.uniform4fv(orte.L, polster.flatMap((x) => [...x[1], x[3]])); }
-  gl.uniform1f(orte.stangen, stangen.length); gl.uniform1f(orte.polster, polster.length); gl.uniform1f(orte.pixel, hoehe * 2 / h); gl.uniform1f(orte.blickhoehe, f.mitte ?? (f.boden ? 24 : 49));
+  gl.uniform1f(orte.stangen, stangen.length); gl.uniform1f(orte.polster, polster.length); gl.uniform1f(orte.pixel, hoehe * 2 / h); gl.uniform1f(orte.blickhoehe, blickhoehe);
   gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
 }
 
@@ -476,8 +499,10 @@ export const hatFigur = (name) => Object.hasOwn(FIGUREN, name);
 
 /** Platz für die Figur als HTML. Gezeichnet wird, sobald figurenStarten() läuft. */
 export const figur = (name) => hatFigur(name) ? `<canvas class="figur" data-figur="${name}" aria-hidden="true"></canvas>` : '';
+export const figurNah = (name) => `<canvas class="figur" data-figur="${name}" data-nah aria-hidden="true"></canvas>`;
 
-let feinheit = 1.75; let abstand = 33; // Bildpunkte je Punkt und mittlerer Abstand der Bilder in ms
+const feinheit = { klein: 1.75, gross: 1.75 }; let abstand = 33; // Bildpunkte je Punkt und mittlerer Abstand der Bilder in ms
+const GRENZE = 420000; // so viele Bildpunkte hat die große Ansicht höchstens
 let laeuft = false; let zuletzt = 0; const zeiten = {}; // wie weit jede Figur ist, damit sie nach einer Eingabe nicht von vorn beginnt
 /** Bewegt alle sichtbaren Figuren auf der Seite und hört auf, wenn keine mehr da ist. */
 export function figurenStarten(bewegt = true) {
@@ -485,26 +510,27 @@ export function figurenStarten(bewegt = true) {
   if (!bereit()) { document.querySelectorAll('canvas[data-figur]').forEach((c) => c.remove()); return; }
   laeuft = true; zuletzt = 0; requestAnimationFrame(bild);
   function bild(jetzt) {
-    const alle = document.querySelectorAll('canvas[data-figur]');
+    // Ist die große Ansicht offen, ruhen die Figuren dahinter
+    const gross = document.querySelector('canvas[data-nah]'); const alle = gross ? [gross] : document.querySelectorAll('canvas[data-figur]'); const art = gross ? 'gross' : 'klein';
     if (!alle.length || !bereit()) { laeuft = false; return; }
     requestAnimationFrame(bild);
     // Etwa 30 Bilder pro Sekunde reichen und schonen den Akku
     if (jetzt - zuletzt < 30) return;
     // Ruckelt es auf einem langsamen Gerät, wird gröber gezeichnet
-    if (zuletzt && jetzt - zuletzt < 500) { abstand += (jetzt - zuletzt - abstand) * 0.1; if (abstand > 55 && feinheit > 1) { feinheit -= 0.25; abstand = 33; } }
+    if (zuletzt && jetzt - zuletzt < 500) { abstand += (jetzt - zuletzt - abstand) * 0.1; if (abstand > 55 && feinheit[art] > 1) { feinheit[art] -= 0.25; abstand = 33; } }
     const s = zuletzt ? Math.min(0.1, (jetzt - zuletzt) / 1000) : 0; zuletzt = jetzt; const auftraege = [];
     for (const c of alle) {
       const r = c.getBoundingClientRect(); if (!r.width || r.bottom < 0 || r.top > innerHeight) continue;
       const name = c.dataset.figur; const f = FIGUREN[name]; const neu = c.gezeigt !== name;
       if (neu) { c.gezeigt = name; c.zeit = bewegt ? zeiten[name] ?? 0 : (f.dauer || 0) * 0.45; }
       if (!neu && (!bewegt || c.dataset.halt)) continue;
-      const d = Math.min(feinheit, devicePixelRatio || 1); const b = Math.round(r.width * d); const h = Math.round(r.height * d);
+      const d = Math.min(feinheit[art], devicePixelRatio || 1, gross ? Math.sqrt(GRENZE / (r.width * r.height)) : 9); const b = Math.round(r.width * d); const h = Math.round(r.height * d);
       if (c.width !== b || c.height !== h) { c.width = b; c.height = h; }
-      c.zeit += s; if (bewegt) zeiten[name] = c.zeit; auftraege.push({ ziel: c, f, t: c.zeit, anteil: c.dataset.anteil ? Number(c.dataset.anteil) : undefined });
+      c.zeit += s; if (bewegt) zeiten[name] = c.zeit; auftraege.push({ ziel: c, f, nah: Boolean(gross || c.closest('.figurknopf')), t: c.zeit, anteil: c.dataset.anteil ? Number(c.dataset.anteil) : undefined });
     }
     if (auftraege.length) zeichne(auftraege);
   }
 }
 
 /** Ein einzelnes Bild zu einem festen Zeitpunkt, zum Prüfen der Haltungen. */
-export function figurBild(c, name, p, teil, sicht) { const f = FIGUREN[name]; if (bereit()) zeichne([{ ziel: c, f, t: teil == null ? f.dauer * p : f.teile[teil][1] * p, anteil: teil == null ? undefined : (teil + 0.5) / f.teile.length, sicht }]); }
+export function figurBild(c, name, p, teil, sicht, nah) { const f = FIGUREN[name]; if (bereit()) zeichne([{ ziel: c, f, t: teil == null ? f.dauer * p : f.teile[teil][1] * p, anteil: teil == null ? undefined : (teil + 0.5) / f.teile.length, sicht, nah }]); }

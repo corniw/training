@@ -2,7 +2,7 @@ import * as R from './regeln.js';
 import * as DB from './speicher.js';
 import * as I from './intervall.js';
 import * as A from './abgleich.js';
-import { figur, figurenStarten, figurTeil } from './figuren.js';
+import { figur, figurNah, figurenStarten, figurTeil, hatFigur } from './figuren.js';
 
 const VERSION = '1.8.0';
 const STANDARD = { ablagen: false, stange: 20, scheiben: [], khSprung: 2, baender: [], ton: true, lautlos: true, vibration: true, wach: true, design: 'dunkel', groesse: null, startgewicht: null, eiweiss: null, letzterExport: null };
@@ -305,7 +305,7 @@ function uebungAnsicht(u, t) {
   const zeigeEingabe = edit || (n < u.soll && !u.ausgelassen && !u.schmerz) || u.entwurf;
   const offeneSaetze = u.ausgelassen || u.schmerz ? 0 : Math.max(0, u.soll - n);
   const zeile = (kreis, art, text, rechts) => `<i class="kreis ${art}">${kreis}</i><span>${text}</span><span class="leise klein">${rechts}</span>`;
-  return `<section class="offen">${ansicht.bearbeiten ? '' : figur(u.id)}
+  return `<section class="offen">${ansicht.bearbeiten || !hatFigur(u.id) ? '' : `<button class="figurknopf" data-a="figurGross" data-v="${esc(u.id)}" aria-label="Bewegung groß zeigen">${figur(u.id)}<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 4H4v5M15 4h5v5M9 20H4v-5M15 20h5v-5"/></svg></button>`}
   ${u.schmerz ? '<p class="fehler">Schmerz markiert. Ersetz die Übung. Bleibt der Schmerz, lass ihn ärztlich abklären.</p>' : ''}
   <ol class="saetze">${u.saetze.map((s, k) => { if (!s.warm) nr += 1; return `<li><button data-a="satz" data-v="${k}" aria-pressed="${bearbeiteSatz === k}" aria-label="${s.warm ? 'Aufwärmsatz' : `Satz ${nr}`} ändern: ${esc(satzText(s, u))}">${zeile(bearbeiteSatz === k ? '✎' : s.warm ? 'A' : '✓', bearbeiteSatz === k ? 'jetzt' : s.warm ? '' : 'da', esc(satzText(s, u)), s.warm ? 'Aufwärmen' : `Reserve ${z(s.res)}`)}</button></li>`; }).join('')}${Array.from({ length: offeneSaetze }, (_, i) => `<li><div>${zeile(n + i + 1, !i && !edit ? 'jetzt' : '', !i && !edit ? 'Jetzt' : '<span class="leise">Offen</span>', '')}</div></li>`).join('')}</ol>
   ${zeigeEingabe ? `<div class="eingabe">${edit || e.warm ? '' : letztesMalKasten(alt, satzNr, t)}${eingabe(e, u)}
@@ -1132,6 +1132,12 @@ const aktionen = {
   async loeschen() { if (await frage('Training löschen?', '<p>Das lässt sich nicht rückgängig machen. Deine aktuelle Woche bleibt, wie sie ist.</p>', [['nein', 'Behalten', 'haupt'], ['ja', 'Löschen', 'gefahr']]) !== 'ja') return; const id = ansicht.training; if (await sicher(DB.trainingLoeschen(id))) { S.trainings = S.trainings.filter((t) => t.id !== id); ansicht = { tab: 'verlauf' }; zeige(true); } },
   async gewicht() { const kg = leseZahl($('#gk').value); const d = $('#gd').value; if (!(kg >= 20 && kg <= 400) || !d) { melde('Trag Datum und ein Gewicht zwischen 20 und 400 kg ein.'); return; } const x = { datum: d, kg, geaendert: Date.now() }; if (await sicher(DB.gewichtSpeichern(x))) { S.gewichte = [...S.gewichte.filter((g) => g.datum !== d), x]; melde('Eingetragen'); zeige(); } },
   async gweg(v) { if (await frage('Eintrag löschen?', '', [['nein', 'Behalten', 'haupt'], ['ja', 'Löschen', 'gefahr']]) === 'ja' && await sicher(DB.gewichtLoeschen(v))) { S.gewichte = S.gewichte.filter((g) => g.datum !== v); zeige(); } },
+  figurGross(v) {
+    const d = $('#figurgross'); const u = aktuell().uebungen.find((x) => x.id === v);
+    d.innerHTML = `<h2>${esc(u.name)}</h2>${figurNah(v)}<button class="text">Schließen</button>`;
+    d.onclick = () => d.close(); d.onclose = () => { d.innerHTML = ''; };
+    d.showModal(); figurenStarten(bewegt());
+  },
   zielNeu, zielEdit, zielTest, ernaehrungEdit, ernaehrungUebernehmen,
   anderesDatum() { $('#gdFeld').hidden = false; $('[data-a=anderesDatum]').remove(); $('#gd').focus(); },
   block(v) { ansicht.block = Number(v); zeige(); },
