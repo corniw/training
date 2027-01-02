@@ -307,7 +307,7 @@ function uebungAnsicht(u, t) {
   const zeigeEingabe = edit || (n < u.soll && !u.ausgelassen && !u.schmerz) || u.entwurf;
   const offeneSaetze = u.ausgelassen || u.schmerz ? 0 : Math.max(0, u.soll - n);
   const zeile = (kreis, art, text, rechts) => `<i class="kreis ${art}">${kreis}</i><span>${text}</span><span class="leise klein">${rechts}</span>`;
-  return `<section class="offen">
+  return `<section class="offen">${ansicht.bearbeiten ? '' : figur(u.id)}
   ${u.schmerz ? '<p class="fehler">Schmerz markiert. Ersetz die Übung. Bleibt der Schmerz, lass ihn ärztlich abklären.</p>' : ''}
   <ol class="saetze">${u.saetze.map((s, k) => { if (!s.warm) nr += 1; return `<li><button data-a="satz" data-v="${k}" aria-pressed="${bearbeiteSatz === k}" aria-label="${s.warm ? 'Aufwärmsatz' : `Satz ${nr}`} ändern: ${esc(satzText(s, u))}">${zeile(bearbeiteSatz === k ? '✎' : s.warm ? 'A' : '✓', bearbeiteSatz === k ? 'jetzt' : s.warm ? '' : 'da', esc(satzText(s, u)), s.warm ? 'Aufwärmen' : `Reserve ${z(s.res)}`)}</button></li>`; }).join('')}${Array.from({ length: offeneSaetze }, (_, i) => `<li><div>${zeile(n + i + 1, !i && !edit ? 'jetzt' : '', !i && !edit ? 'Jetzt' : '<span class="leise">Offen</span>', '')}</div></li>`).join('')}</ol>
   ${zeigeEingabe ? `<div class="eingabe">${edit || e.warm ? '' : letztesMalKasten(alt, satzNr, t)}${eingabe(e, u)}

@@ -278,6 +278,7 @@ main:has(.iv) { padding: 0; max-width: none; }
 .iv:has(.figur) .haupt { margin-top: 16px; }
 .figur { display: block; aspect-ratio: 6 / 5; }
 .iv .figur { height: clamp(130px, 26vh, 260px); margin: 0 auto; }
+.offen > .figur { height: 148px; margin: -16px auto -6px; }
 .figuren > li { padding-block: 4px; }
 .figuren .figur { flex: none; width: 128px; margin-right: -8px; }
 .iv .ivname { min-height: 1.3em; font-size: 1.5rem; line-height: 1.3; font-weight: 650; }
