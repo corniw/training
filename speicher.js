@@ -69,14 +69,15 @@ export async function planEinheitSpeichern(aenderung) {
   return neu;
 }
 
-export async function zielAendern(id, ziel) {
+/** Ersetzt die genannten Ziele in einem Schritt durch neue. */
+export async function zieleAendern(wegIds, neu) {
   let ziele;
   await schreiben((t) => {
     const laden = t.objectStore('zustand');
     const lesen = laden.get('ziele');
     lesen.onsuccess = () => {
-      ziele = (lesen.result || []).filter((x) => x.id !== id);
-      if (ziel) ziele.push(ziel);
+      const weg = new Set([...wegIds, ...neu.map((x) => x.id)]);
+      ziele = [...(lesen.result || []).filter((x) => !weg.has(x.id)), ...neu];
       laden.put(ziele, 'ziele');
     };
   });

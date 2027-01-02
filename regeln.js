@@ -408,16 +408,50 @@ export function wochenMittel(gewichte) {
   return [...m].sort((a, b) => (a[0] < b[0] ? -1 : 1)).map(([woche, w]) => ({ woche, kg: mittel(w), n: w.length }));
 }
 
-/** Gewichtspfad vom Start über alle Zieltermine desselben Startdatums. */
+/**
+ * Das laufende Ziel einer Art mit seinen Zwischenzielen, nach Termin sortiert. Gibt es kein laufendes, kommt das letzte beendete.
+ * Tests gelten für alle Stufen. ids nennt auch Einträge mit gleichem Termin, von denen nur der neueste zählt.
+ */
+export function zielStufen(ziele, art, heute) {
+  const alle = ziele.filter((x) => x.art === art).sort((a, b) => a.bis.localeCompare(b.bis) || (a.geaendert ?? 0) - (b.geaendert ?? 0));
+  const offen = alle.filter((x) => x.bis >= heute);
+  const starts = new Set((offen.length ? offen : alle.slice(-1)).map((x) => x.von));
+  const gruppe = alle.filter((x) => starts.has(x.von));
+  const tests = [...new Map([...gruppe].sort((a, b) => (a.geaendert ?? 0) - (b.geaendert ?? 0)).flatMap((x) => x.tests).map((t) => [t.tag, t])).values()].sort((a, b) => a.tag.localeCompare(b.tag));
+  return [...new Map(gruppe.map((x) => [x.bis, x])).values()].map((x) => ({ ...x, tests, ids: gruppe.filter((y) => y.bis === x.bis).map((y) => y.id) }));
+}
+
+const wochenZwischen = (a, b) => (Date.parse(`${b}T12:00:00Z`) - Date.parse(`${a}T12:00:00Z`)) / 6048e5;
+/** Abnahme in kg pro Woche vom Start bis zum Ziel. Negativ beim Zunehmen. */
+export const stufenTempo = (stufen) => (stufen[0].start - stufen.at(-1).ziel) / wochenZwischen(stufen[0].von, stufen.at(-1).bis);
+/** Tempo des laufenden Gewichtsziels oder null. */
+export function zielTempo(ziele, heute) {
+  const stufen = zielStufen(ziele, 'gewicht', heute);
+  return stufen.length && stufen.at(-1).bis >= heute ? stufenTempo(stufen) : null;
+}
+/** Gespeichert wird weiter 3 oder 6 Monate, damit ältere Sicherungen und Geräte das Ziel lesen können. */
+export const zielMonate = (von, bis) => (zielDatum(von) && bis > zielTermin(von, 4) ? 6 : 3);
+
+/** Prüft ein Ziel mit Zwischenzielen. Ergebnis: Hinweis für das Formular oder ''. */
+export function pruefeStufen(stufen) {
+  if (!stufen.every(pruefeZiel)) return 'Prüf deine Werte und Daten. Jedes Datum muss nach dem Start liegen und jedes Ziel vom Startwert abweichen.';
+  const punkte = [{ bis: stufen[0].von, ziel: stufen[0].start }, ...stufen];
+  const richtung = Math.sign(stufen.at(-1).ziel - stufen[0].start);
+  for (let i = 1; i < punkte.length; i++) {
+    const a = punkte[i - 1], b = punkte[i];
+    if (b.bis <= a.bis || Math.sign(b.ziel - a.ziel) !== richtung) return 'Das Zwischenziel muss zwischen Start und Ziel liegen, beim Wert und beim Datum.';
+    const tempo = (a.ziel - b.ziel) / wochenZwischen(a.bis, b.bis);
+    if (stufen[0].art === 'gewicht' && tempo > 0.75) return `Von ${a.ziel.toLocaleString('de-DE')} auf ${b.ziel.toLocaleString('de-DE')} kg wären es ${tempo.toLocaleString('de-DE', { maximumFractionDigits: 2 })} kg pro Woche. Nimm ein späteres Datum oder ein höheres Gewicht, höchstens 0,75 kg pro Woche.`;
+  }
+  return '';
+}
+
+/** Gewichtspfad vom Start über die Zwischenziele bis zum Ziel. */
 export function gewichtSoll(ziele, heute) {
-  const gewichtsziele = ziele.filter((z) => z.art === 'gewicht').sort((a, b) => a.von.localeCompare(b.von));
-  if (!gewichtsziele.length) return { punkte: [], heute: null };
-  const von = gewichtsziele.filter((z) => z.von <= heute).at(-1)?.von ?? gewichtsziele[0].von;
-  const zieleAbStart = gewichtsziele.filter((z) => z.von === von)
-    .sort((a, b) => (a.geaendert ?? 0) - (b.geaendert ?? 0));
-  const termine = [...new Map(zieleAbStart.map((z) => [z.bis, z])).values()]
-    .sort((a, b) => a.bis.localeCompare(b.bis));
-  const punkte = [{ datum: von, kg: termine[0].start }, ...termine.map((z) => ({ datum: z.bis, kg: z.ziel }))];
+  const stufen = zielStufen(ziele, 'gewicht', heute);
+  if (!stufen.length) return { punkte: [], heute: null };
+  const { von } = stufen[0];
+  const punkte = [{ datum: von, kg: stufen[0].start }, ...stufen.map((x) => ({ datum: x.bis, kg: x.ziel }))];
   const i = punkte.findIndex((p) => p.datum >= heute);
   if (i < 0 || heute < von) return { punkte, heute: null };
   if (punkte[i].datum === heute) return { punkte, heute: punkte[i].kg };

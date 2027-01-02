@@ -4,7 +4,7 @@ import * as I from './intervall.js';
 import * as A from './abgleich.js';
 import { figur, figurenStarten, figurTeil } from './figuren.js';
 
-const VERSION = '1.7.0';
+const VERSION = '1.8.0';
 const STANDARD = { ablagen: false, stange: 20, scheiben: [], khSprung: 2, baender: [], ton: true, lautlos: true, vibration: true, wach: true, design: 'dunkel', groesse: null, startgewicht: null, eiweiss: null, letzterExport: null };
 const TAG = 864e5;
 
@@ -436,7 +436,7 @@ async function verwerfen(ohneFrage) {
 
 function verlauf() {
   const s = ansicht.sub || 'trainings';
-  return `<h1>Verlauf</h1><div class="verlauf-wahl">${waehler('sub', 'Ansicht', s, [['trainings', 'Trainings'], ['kraft', 'Kraft'], ['saetze', 'Sätze'], ['gewicht', 'Gewicht'], ['ziele', 'Ziele']])}</div>${{ trainings: vTrainings, kraft: vKraft, saetze: vSaetze, gewicht: vGewicht, ziele: vZiele }[s]()}`;
+  return `<h1>Verlauf</h1><div class="verlauf-wahl">${waehler('sub', 'Ansicht', s, [['trainings', 'Trainings'], ['kraft', 'Kraft'], ['saetze', 'Sätze'], ['koerper', 'Körper']])}</div>${{ trainings: vTrainings, kraft: vKraft, saetze: vSaetze, koerper: vKoerper }[s]()}`;
 }
 function vTrainings() {
   const m = ansicht.monat ? new Date(`${ansicht.monat}-01T12:00:00`) : new Date(new Date().getFullYear(), new Date().getMonth(), 1, 12);
@@ -444,7 +444,7 @@ function vTrainings() {
   // Gibt es an einem Tag beides, öffnet der Kalender das Krafttraining
   const tage = new Map([...f].sort((a, b) => (a.status === 'fertig') - (b.status === 'fertig')).map((t) => [R.isoTag(new Date(t.start)), t]));
   const leer = (m.getDay() + 6) % 7; const n = new Date(m.getFullYear(), m.getMonth() + 1, 0).getDate(); const heuteTag = R.isoTag(new Date());
-  return `<div class="monatkopf"><button data-a="monat" data-v="-1" aria-label="Voriger Monat">‹</button><b>${m.toLocaleDateString('de-DE', { month: 'long', year: 'numeric' })}</b><button data-a="monat" data-v="1" aria-label="Nächster Monat">›</button></div>
+  return `${trainingsZiel()}<div class="monatkopf"><button data-a="monat" data-v="-1" aria-label="Voriger Monat">‹</button><b>${m.toLocaleDateString('de-DE', { month: 'long', year: 'numeric' })}</b><button data-a="monat" data-v="1" aria-label="Nächster Monat">›</button></div>
   <div class="monat">${['Mo', 'Di', 'Mi', 'Do', 'Fr', 'Sa', 'So'].map((x) => `<span class="wt">${x}</span>`).join('')}${'<span></span>'.repeat(leer)}${Array.from({ length: n }, (_, i) => { const k = R.isoTag(new Date(m.getFullYear(), m.getMonth(), i + 1)); const t = tage.get(k); return t ? `<button data-a="ansehen" data-v="${esc(t.id)}" aria-label="${i + 1}., ${esc(t.einheitName)}">${i + 1}</button>` : `<span class="${k === heuteTag ? 'heute' : ''}">${i + 1}</span>`; }).join('')}</div>
   ${f.length ? `<ul class="liste">${f.slice(0, ansicht.alle ? undefined : 20).map((t) => `<li><button class="eintrag" data-a="ansehen" data-v="${esc(t.id)}"><span>${esc(t.einheitName)}<small class="leise">${esc(datum(t.start))}</small></span><span class="rechts">${t.status === 'intervall' ? `${minuten(t.ende - t.start)} min` : `Woche ${t.woche}`}<i class="pfeil"></i></span></button></li>`).join('')}</ul>${f.length > 20 && !ansicht.alle ? '<button data-a="alle">Alle zeigen</button>' : ''}` : '<p class="leise">Nach dem ersten Training siehst du es hier.</p>'}`;
 }
@@ -459,12 +459,13 @@ function diagramm(linie, punkte = [], einheit = 'kg', soll = []) {
 }
 function vKraft() {
   const f = fertige().reverse(); const namen = new Map(); f.forEach((t) => t.uebungen.forEach((u) => { if (R.arbeitssaetze(u).length) namen.set(u.id, u.name); }));
-  if (!namen.size) return '<p class="leise">Sobald du Sätze eingetragen hast, siehst du hier deine Kraft je Übung.</p>';
+  const ziele = kraftZiele();
+  if (!namen.size) return `${ziele}<h2>Verlauf je Übung</h2><p class="leise">Sobald du Sätze eingetragen hast, siehst du hier deine Kraft je Übung.</p>`;
   const id = namen.has(ansicht.uebung) ? ansicht.uebung : [...namen.keys()][0];
   const w = f.flatMap((t) => t.uebungen.filter((u) => u.id === id && R.arbeitssaetze(u).length).map((u) => ({ t, u })));
   const linie = w.map(({ t, u }) => ({ x: t.start, y: R.besteMaxkraft(u) })).filter((p) => p.y != null);
   const wdh = !linie.length; const l2 = wdh ? w.map(({ t, u }) => ({ x: t.start, y: Math.max(...R.arbeitssaetze(u).map((s) => s.wdh)) })) : linie;
-  return `<label class="feld"><span>Übung</span><select data-i="uebung">${[...namen].map(([k, n]) => `<option value="${esc(k)}" ${k === id ? 'selected' : ''}>${esc(n)}</option>`).join('')}</select></label>
+  return `${ziele}<h2>Verlauf je Übung</h2><label class="feld"><span>Übung</span><select data-i="uebung">${[...namen].map(([k, n]) => `<option value="${esc(k)}" ${k === id ? 'selected' : ''}>${esc(n)}</option>`).join('')}</select></label>
   <h2>${wdh ? 'Beste Wiederholungen' : 'Geschätzte Maximalkraft'}</h2>${diagramm(l2, [], wdh ? 'Wdh.' : 'kg')}<p class="klein leise">${wdh ? 'Höchste Wiederholungszahl je Training. Achte auf Band und Zusatzgewicht in der Liste.' : 'Schätzung aus Gewicht, Wiederholungen und Reserve. Erholungswochen liegen niedriger.'}</p>
   <ul class="liste">${w.reverse().slice(0, 30).map(({ t, u }) => `<li><span>${esc(datum(t.start))}</span><span class="rechts">${R.arbeitssaetze(u).map((s) => esc(satzText(s, u))).join('<br>')}</span></li>`).join('')}</ul>`;
 }
@@ -487,7 +488,7 @@ function vSaetze() {
   <div class="tabelle"><table><thead><tr><th>Muskel</th><th>Plan</th><th>Gemacht</th><th>Min.</th><th>Max.</th></tr></thead><tbody>${muskeln.map((m) => { const r = plan.richtwerte_wochensaetze[m]; const g = ts.flatMap((t) => t.uebungen).filter((u) => u.muskel === m).reduce((n, u) => n + R.arbeitssaetze(u).length, 0); return `<tr><td>${esc(m)}</td><td>${geplant.filter((u) => u.muskel === m).reduce((n, u) => n + u.saetze, 0)}</td><td><b>${g}</b></td><td>${r?.minimum ?? ''}</td><td>${r?.maximum_bei_2_einheiten ?? ''}</td></tr>`; }).join('')}</tbody></table></div>
   <p class="klein leise">Min. und Max. sind Richtwerte von RP Strength für mittlere bis erfahrene Sportler. In Block 1 und in Erholungswochen liegst du absichtlich darunter.</p>`;
 }
-function vGewicht() {
+function vKoerper() {
   const g = [...S.gewichte].sort((a, b) => b.datum.localeCompare(a.datum));
   const heuteTag = R.isoTag(new Date());
   const mittag = (d) => +new Date(`${d}T12:00:00`);
@@ -497,25 +498,66 @@ function vGewicht() {
   const soll = R.gewichtSoll(S.ziele, heuteTag);
   const sollLinie = soll.punkte.map((p) => ({ x: mittag(p.datum), y: p.kg }));
   const stand = mittel.at(-1);
-  return `<div class="gewicht-form"><label class="feld"><span>Datum</span><input type="date" id="gd" value="${heuteTag}" max="${heuteTag}"></label><label class="feld"><span>Gewicht in kg</span><input id="gk" inputmode="decimal" autocomplete="off"></label><button class="haupt" data-a="gewicht">Gewicht speichern</button></div>
-  ${g.length || sollLinie.length ? `<h2>Gewichtstrend</h2>
-  ${sollLinie.length ? `<div class="gewicht-legende klein"><span><i></i>Wochenmittel</span><span><i class="soll"></i>Soll aus deinen Zielen</span></div>` : ''}
-  ${diagramm(ist, g.map((x) => ({ x: mittag(x.datum), y: x.kg })), 'kg', sollLinie)}
-  ${stand || soll.heute != null ? `${werte([stand && ['Letztes Wochenmittel', `${z(stand.kg, 1)} kg`], soll.heute != null && ['Soll heute', `${z(soll.heute, 1)} kg`]])}` : ''}
-  <p class="klein leise">${tr ? `Trend <b>${tr.kg > 0 ? '+' : ''}${z(tr.kg, 1)} kg pro Woche</b> (${z(tr.prozent, 1)} %)` : 'Für einen Trend braucht es zwei Wochen mit je mindestens drei Messungen.'}</p>` : '<p class="leise">Wieg dich morgens. Aus mehreren Messungen wird ein Wochenmittel.</p>'}
-  ${g.length ? `<ul class="liste">${g.slice(0, 40).map((x) => `<li><span>${esc(datum(mittag(x.datum)))}</span><span class="rechts">${z(x.kg, 1)} kg</span><button class="weg" data-a="gweg" data-v="${esc(x.datum)}" aria-label="Eintrag vom ${esc(datum(mittag(x.datum)))} löschen">×</button></li>`).join('')}</ul>` : ''}`;
+  return `${gewichtsZiel()}
+  <div class="karte"><div class="zeile2"><h3>Gewicht</h3>${g.length ? `<span>${z(g[0].kg, 1)} kg</span>` : ''}</div>
+    <label class="feld" id="gdFeld" hidden><span>Datum</span><input type="date" id="gd" value="${heuteTag}" max="${heuteTag}"></label>
+    <div class="eintragen"><input id="gk" inputmode="decimal" autocomplete="off" placeholder="Gewicht in kg" aria-label="Gewicht in kg"><button class="haupt" data-a="gewicht">Speichern</button></div>
+    <button class="text" data-a="anderesDatum">Anderes Datum</button>
+    ${g.length || sollLinie.length ? `${diagramm(ist, g.map((x) => ({ x: mittag(x.datum), y: x.kg })), 'kg', sollLinie)}
+    <div class="gewicht-legende klein"><span><i></i>Wochenmittel</span>${sollLinie.length ? '<span><i class="soll"></i>Weg zum Ziel</span>' : ''}</div>
+    ${stand || soll.heute != null ? werte([stand && ['Letztes Wochenmittel', `${z(stand.kg, 1)} kg`], soll.heute != null && ['Soll heute', `${z(soll.heute, 1)} kg`]]) : ''}
+    <p class="klein leise">${tr ? `Trend <b>${tr.kg > 0 ? '+' : ''}${z(tr.kg, 1)} kg pro Woche</b> (${z(tr.prozent, 1)} %)` : 'Für einen Trend braucht es zwei Wochen mit je mindestens drei Messungen.'}</p>` : '<p class="klein leise">Wieg dich morgens. Aus mehreren Messungen wird ein Wochenmittel.</p>'}</div>
+  ${g.length ? `<h2>Einträge</h2><ul class="liste">${g.slice(0, 40).map((x) => `<li><span>${esc(datum(mittag(x.datum)))}</span><span class="rechts">${z(x.kg, 1)} kg</span><button class="weg" data-a="gweg" data-v="${esc(x.datum)}" aria-label="Eintrag vom ${esc(datum(mittag(x.datum)))} löschen">×</button></li>`).join('')}</ul>` : ''}`;
 }
 
 // ---------- Ziele ----------
 
-function vZiele() {
-  const monate = ansicht.zielMonate || '3';
-  const wahl = waehler('zielMonate', 'Ziele', monate, [['3', '3 Monate'], ['6', '6 Monate'], ['ernaehrung', 'Ernährung']]);
-  if (monate === 'ernaehrung') return `<h2>Ziele</h2>${wahl}${ernaehrungAnsicht()}`;
-  const liste = S.ziele.filter((x) => String(x.monate) === monate).sort((a, b) => a.bis.localeCompare(b.bis));
-  return `<h2>Ziele</h2>${wahl}
-  ${liste.length ? `<ul class="karten">${liste.map(zielKarte).join('')}</ul>` : '<p class="leise">Für diesen Zeitraum hast du noch kein Ziel.</p>'}
-  <button class="haupt" data-a="zielNeu">Ziel hinzufügen</button>`;
+const zielTag = (x) => esc(datum(`${x}T12:00:00`, { day: 'numeric', month: 'long', ...(x.slice(0, 4) > R.isoTag(new Date()).slice(0, 4) ? { year: 'numeric' } : {}) }));
+
+/** Ein Ziel mit seinen Zwischenzielen und dem Stand jeder Stufe. null, wenn es für die Art kein Ziel gibt. */
+function zielMitStand(art) {
+  const heute = R.isoTag(new Date());
+  const stufen = R.zielStufen(S.ziele, art, heute);
+  if (!stufen.length) return null;
+  const mit = stufen.map((x) => ({ ...x, ...R.zielFortschritt(x, S.trainings, S.gewichte, heute), vorbei: heute > x.bis }));
+  const werte = mit.map((x) => x.stand).filter((x) => x != null);
+  const ende = mit.at(-1);
+  return { stufen: mit, ende, stand: werte.length ? art === 'gewicht' ? werte.at(-1) : Math.max(...werte) : null, beendet: ende.vorbei || ende.erreicht };
+}
+
+function stufenListe({ stufen }, einheit = '') {
+  const zeile = (wert, text, da) => `<li class="${da ? 'da' : ''}"><b>${z(wert, 1)}${einheit}</b><span>${text}</span></li>`;
+  return `<ul class="stufen">${zeile(stufen[0].start, `Start am ${zielTag(stufen[0].von)}`, true)}${stufen.map((x) => zeile(x.ziel, x.erreicht ? 'erreicht' : x.vorbei ? `war bis ${zielTag(x.bis)}` : `bis ${zielTag(x.bis)}`, x.erreicht)).join('')}</ul>`;
+}
+
+const zielKnoepfe = (art, ziel, mehr = '') => `<div class="textknoepfe"><button class="text" data-a="zielEdit" data-v="${art}">Ziel ändern</button>${ziel.beendet ? `<button class="text" data-a="zielNeu" data-v="${art}">Neues Ziel</button>` : ''}${mehr}</div>`;
+
+function gewichtsZiel() {
+  const ernaehrung = einst().ernaehrung ? '<button class="text" data-a="ernaehrungEdit">Ernährung ändern</button>' : '';
+  const ziel = zielMitStand('gewicht');
+  const kopf = ziel ? `<h3>Dein Ziel</h3><p class="gross">${z(ziel.ende.ziel, 1)} <small>kg bis ${zielTag(ziel.ende.bis)}</small></p>${stufenListe(ziel, ' kg')}`
+    : '<h3>Dein Ziel</h3><p class="leise">Du hast noch kein Zielgewicht.</p>';
+  return `<div class="karte">${kopf}${ernaehrungAnsicht(ziel)}
+    ${ziel ? zielKnoepfe('gewicht', ziel, ernaehrung) : '<button class="haupt" data-a="zielNeu" data-v="gewicht">Ziel setzen</button>' + ernaehrung}</div>`;
+}
+
+function kraftZiele() {
+  const arten = [['klimmzuege', 'Klimmzüge ohne Band'], ['liegestuetze', 'Liegestütze']];
+  const da = arten.map(([art, name]) => [art, name, zielMitStand(art)]);
+  return `<h2>Ziele</h2>${da.filter((x) => x[2]).map(([art, name, ziel]) => `<div class="karte"><h3>${name}</h3>${stufenListe(ziel)}
+    <p class="klein leise">${ziel.stand == null ? 'Noch kein Test eingetragen.' : `Bisher am besten: ${z(ziel.stand, 0)} am Stück`}</p>
+    <button data-a="zielTest" data-v="${art}" class="breit">Test eintragen</button>${zielKnoepfe(art, ziel)}</div>`).join('')}
+  ${da.filter((x) => !x[2]).map(([art, name]) => `<button class="breit" data-a="zielNeu" data-v="${art}">Ziel für ${name} setzen</button>`).join('')}`;
+}
+
+function trainingsZiel() {
+  const ziel = zielMitStand('trainings');
+  if (!ziel) return '<button class="breit unten" data-a="zielNeu" data-v="trainings">Trainingsziel setzen</button>';
+  const i = ziel.stufen.findIndex((x) => !x.erreicht && !x.vorbei);
+  const jetzt = ziel.stufen[i] ?? ziel.ende; const danach = i < 0 ? [] : ziel.stufen.slice(i + 1);
+  return `<div class="karte unten"><div class="zeile2"><h3>${jetzt.stand} von ${jetzt.ziel} Trainings</h3><span class="klein leise">${jetzt.erreicht ? 'erreicht' : `${jetzt.vorbei ? 'war ' : ''}bis ${zielTag(jetzt.bis)}`}</span></div>
+    <progress value="${jetzt.prozent}" max="100" aria-label="Trainingsziel">${jetzt.prozent} %</progress>
+    ${danach.length ? `<p class="klein leise">Danach ${danach.map((x) => `${x.ziel} bis ${zielTag(x.bis)}`).join(', ')}.</p>` : ''}${zielKnoepfe('trainings', ziel)}</div>`;
 }
 
 function ernaehrungsGewicht(p) {
@@ -525,21 +567,27 @@ function ernaehrungsGewicht(p) {
   return fertig.at(-1)?.kg ?? p.gewicht;
 }
 
+/** Das Tempo folgt dem Zielgewicht. Ohne laufendes Gewichtsziel gilt die Angabe aus „Ernährung ändern“. */
+function ernaehrungProfil(tempo = R.zielTempo(S.ziele, R.isoTag(new Date()))) {
+  const p = einst().ernaehrung;
+  return p && { ...p, kgProWoche: tempo == null ? p.kgProWoche : Math.max(0, Math.min(0.75, tempo)) };
+}
+
 function ernaehrungTageswerte(p) {
   const kg = ernaehrungsGewicht(p);
   const werte = R.ernaehrungsZiele(p, kg);
   return { kg, kcal: p.kcal ?? werte.kcal, eiweiss: p.eiweiss ?? werte.eiweiss };
 }
 
-function ernaehrungAnsicht() {
-  const p = einst().ernaehrung;
-  if (!p) return '<h3>Ernährung</h3><p>Berechne einen Startwert für Kalorien und Eiweiß. Deine Angaben bleiben auf diesem Gerät.</p><button class="haupt" data-a="ernaehrungEdit">Ernährung einrichten</button>';
-  const { kg, kcal, eiweiss } = ernaehrungTageswerte(p);
-  const trend = R.kalorienAnpassung(p, S.gewichte, kcal);
-  return `<h3>Ernährung</h3><p><b>${z(kcal, 0)} kcal</b> und <b>${z(eiweiss, 0)} g Eiweiß</b> pro Tag</p>
-    <p class="klein leise">Berechnet mit ${z(kg, 1)} kg Körpergewicht und einer Abnahme von ${z(p.kgProWoche)} kg pro Woche. Eigene Zielwerte haben Vorrang.</p>
-    <button data-a="ernaehrungEdit">Angaben und Ziele ändern</button>
-    ${trend ? `<p>Gewichtstrend: ${z(trend.tempo, 2)} kg Abnahme pro Woche. Neuer Vorschlag: <b>${z(trend.kcal, 0)} kcal</b> pro Tag.</p><button data-a="ernaehrungUebernehmen">Vorschlag übernehmen</button>` : '<p class="klein leise">Für einen Anpassungsvorschlag braucht die App drei abgeschlossene Wochen in Folge mit je mindestens drei Gewichtseinträgen.</p>'}`;
+const proTag = ({ kcal, eiweiss }) => `<div class="protag"><div><b>${kcal.toLocaleString('de-DE')}</b><span>kcal pro Tag</span></div><div><b>${z(eiweiss, 0)} g</b><span>Eiweiß pro Tag</span></div></div>`;
+
+function ernaehrungAnsicht(ziel) {
+  const p = ernaehrungProfil();
+  if (!p) return '<button class="breit" data-a="ernaehrungEdit">Kalorien und Eiweiß berechnen</button>';
+  const werte = ernaehrungTageswerte(p);
+  const trend = R.kalorienAnpassung(p, S.gewichte, werte.kcal);
+  return `<p class="klein leise">${ziel && !ziel.beendet ? 'Dafür pro Tag' : 'Pro Tag'}</p>${proTag(werte)}
+    ${trend ? `<p class="klein">Zuletzt hast du ${z(trend.tempo, 2)} kg pro Woche abgenommen. Neuer Vorschlag: <b>${trend.kcal.toLocaleString('de-DE')} kcal</b> pro Tag.</p><button class="breit" data-a="ernaehrungUebernehmen">Vorschlag übernehmen</button>` : ''}`;
 }
 
 let ernaehrungSpeichert = false;
@@ -551,7 +599,7 @@ async function ernaehrungSpeichern(neu) {
     if (await sicher(DB.zustandSpeichern('einstellungen', daten))) {
       S.einstellungen = daten;
       zeige();
-      melde('Ernährungsziele gespeichert');
+      melde('Ernährung gespeichert');
     }
   } finally { ernaehrungSpeichert = false; }
 }
@@ -559,153 +607,136 @@ async function ernaehrungSpeichern(neu) {
 async function ernaehrungEdit() {
   if (ernaehrungSpeichert) return;
   const alt = einst().ernaehrung;
+  const folgtZiel = R.zielTempo(S.ziele, R.isoTag(new Date())) != null;
   let p = alt || { formel: 'm', alter: '', groesse: einst().groesse ?? '', gewicht: [...S.gewichte].sort((a,b) => a.datum.localeCompare(b.datum)).at(-1)?.kg ?? einst().startgewicht ?? '', aktivitaet: 1.4, kgProWoche: 0.5, kcal: null, eiweiss: einst().eiweiss };
   let fehler = '';
   for (;;) {
-    const wahl = await frage('Ernährungsziele', `
+    const wahl = await frage('Ernährung', `
       ${fehler ? `<p role="alert">${fehler}</p>` : ''}
       <label class="feld"><span>Formel für den Energiebedarf</span><select id="ef"><option value="m" ${p.formel === 'm' ? 'selected' : ''}>Männlich</option><option value="w" ${p.formel === 'w' ? 'selected' : ''}>Weiblich</option></select></label>
       ${zielFeld('ea', 'Alter', p.alter, 'inputmode="numeric"')}
       ${zielFeld('eh', 'Größe in cm', p.groesse, 'inputmode="decimal"')}
       ${zielFeld('ew', 'Aktuelles Gewicht in kg', p.gewicht, 'inputmode="decimal"')}
       <label class="feld"><span>Aktivität inklusive Training</span><select id="eaktiv">${[[1.4, 'Wenig Bewegung im Alltag'], [1.55, 'Regelmäßig auf den Beinen'], [1.7, 'Viel Bewegung'], [1.9, 'Sehr aktiv']].map(([v,n]) => `<option value="${v}" ${v === p.aktivitaet ? 'selected' : ''}>${n}</option>`).join('')}</select></label>
-      ${zielFeld('etempo', 'Angestrebte Abnahme in kg pro Woche', p.kgProWoche, 'inputmode="decimal"')}
+      ${folgtZiel ? '' : zielFeld('etempo', 'Angestrebte Abnahme in kg pro Woche', p.kgProWoche, 'inputmode="decimal"')}
       ${zielFeld('ekcal', 'Eigenes Kalorienziel in kcal (optional)', p.kcal, 'inputmode="numeric"')}
       ${zielFeld('eeiw', 'Eigenes Eiweißziel in g (optional)', p.eiweiss, 'inputmode="numeric"')}
+      <p class="klein leise">${folgtZiel ? 'Die Kalorien richten sich nach deinem Zielgewicht. Ein eigener Wert hat Vorrang. ' : ''}Nach drei Wochen in Folge mit je mindestens drei Gewichtseinträgen schlägt die App bei Bedarf eine Anpassung vor.</p>
     `, [['ja', 'Speichern', 'haupt'], ['nein', 'Abbrechen']]);
     if (wahl !== 'ja') return;
     const n = (id) => leseZahl($(`#${id}`).value);
     p = {
       formel: $('#ef').value, alter: n('ea'), groesse: n('eh'), gewicht: n('ew'),
-      aktivitaet: n('eaktiv'), kgProWoche: n('etempo'), kcal: n('ekcal'), eiweiss: n('eeiw'),
+      aktivitaet: n('eaktiv'), kgProWoche: folgtZiel ? p.kgProWoche : n('etempo'), kcal: n('ekcal'), eiweiss: n('eeiw'),
       seit: R.isoTag(new Date()),
     };
     if (R.pruefeErnaehrung(p)) return ernaehrungSpeichern(p);
-    fehler = 'Prüf Alter, Größe und Gewicht. Gib eine Abnahme zwischen 0 und 0,75 kg pro Woche ein. Eigene Ziele müssen zwischen 1.500 und 6.000 kcal beziehungsweise 30 und 300 g Eiweiß liegen.';
+    fehler = `Prüf Alter, Größe und Gewicht. ${folgtZiel ? '' : 'Gib eine Abnahme zwischen 0 und 0,75 kg pro Woche ein. '}Eigene Ziele müssen zwischen 1.500 und 6.000 kcal beziehungsweise 30 und 300 g Eiweiß liegen.`;
   }
 }
 
 async function ernaehrungUebernehmen() {
-  const p = einst().ernaehrung;
+  const p = ernaehrungProfil();
   if (!p) return;
-  const kg = ernaehrungsGewicht(p);
-  const trend = R.kalorienAnpassung(p, S.gewichte, p.kcal ?? R.ernaehrungsZiele(p, kg).kcal);
-  if (trend) await ernaehrungSpeichern({ ...p, kcal: trend.kcal, seit: R.isoTag(new Date()) });
-}
-
-function zielKarte(ziel) {
-  const heute = R.isoTag(new Date());
-  const f = R.zielFortschritt(ziel, S.trainings, S.gewichte, heute);
-  const name = R.ZIEL_ARTEN[ziel.art];
-  const id = esc(ziel.id);
-  const tag = (x) => datum(`${x}T12:00:00`, { day: 'numeric', month: 'short', year: 'numeric' });
-  const wert = (x) => x == null ? '–' : `${z(x, 1)}${ziel.art === 'gewicht' ? ' kg' : ''}`;
-  const wiederholungen = ['klimmzuege', 'liegestuetze'].includes(ziel.art);
-  const standInfo = {
-    gewicht: 'Letztes Wochenmittel mit mindestens drei Messungen im Zielzeitraum.',
-    trainings: 'Abgeschlossene Trainings im Zielzeitraum.',
-    klimmzuege: 'Bester Satz ohne Band und Zusatzgewicht oder eingetragener Test.',
-    liegestuetze: 'Bester eingetragener Test im Zielzeitraum.',
-  }[ziel.art];
-  return `<li><div class="ziel-karte"><div class="titelzeile"><h3>${name}</h3><button class="weg" data-a="zielWeg" data-v="${id}" aria-label="Ziel ${name} entfernen">×</button></div>
-    <p class="klein leise">${tag(ziel.von)} – ${tag(ziel.bis)}</p>${f.erreicht ? '<p class="klein gut">✓ Ziel erreicht</p>' : heute > ziel.bis ? '<p class="klein leise">Zeitraum beendet</p>' : ''}
-    ${werte([['Start', wert(ziel.start)], ['Stand', wert(f.stand)], ['Ziel', wert(ziel.ziel)]])}
-    ${f.stand == null ? '<p class="klein leise">Noch kein Messwert für dieses Ziel.</p>' : `<progress value="${f.prozent}" max="100" aria-label="Fortschritt: ${name}">${f.prozent} %</progress>`}
-    <p class="klein leise">${standInfo}</p>
-    <div class="reihe">${wiederholungen ? `<button data-a="zielTest" data-v="${id}">Test eintragen</button>` : ''}
-      <button data-a="zielEdit" data-v="${id}">Bearbeiten</button></div>
-  </div></li>`;
+  const trend = R.kalorienAnpassung(p, S.gewichte, ernaehrungTageswerte(p).kcal);
+  if (trend) await ernaehrungSpeichern({ ...einst().ernaehrung, kcal: trend.kcal, seit: R.isoTag(new Date()) });
 }
 
 let zielSpeichert = false;
-async function zielSpeichern(ziel, id = ziel.id) {
+async function zieleSpeichern(wegIds, neu) {
   if (zielSpeichert) return;
   zielSpeichert = true;
   try {
-    await sicher(DB.zielAendern(id, ziel).then((ziele) => { S.ziele = ziele; }));
+    await sicher(DB.zieleAendern(wegIds, neu).then((ziele) => { S.ziele = ziele; }));
     zeige();
   } finally { zielSpeichert = false; }
 }
 
-const zielFinden = (id) => S.ziele.find((x) => x.id === id);
-const zielFeld = (id, label, value, attrs = '') => `<label class="feld"><span>${label}</span><input id="${id}" value="${esc(value)}" ${attrs}></label>`;
+const zielFeld = (id, label, value, attrs = '') => `<label class="feld"><span>${label}</span><input id="${id}" value="${esc(Number.isNaN(value) ? '' : typeof value === 'number' ? z(value) : value ?? '')}" ${attrs}></label>`;
 
-async function zielNeu() {
-  if (zielSpeichert) return;
-  const monate = Number(ansicht.zielMonate || 3);
-  const art = await frage('Was möchtest du erreichen?', '', [
-    ...Object.entries(R.ZIEL_ARTEN).map(([id, name]) => [id, name]),
-    ['abbruch', 'Abbrechen'],
-  ]);
-  if (!Object.hasOwn(R.ZIEL_ARTEN, art)) return;
+function zielNeu(art) {
   const von = R.isoTag(new Date());
-  const letztesGewicht = [...S.gewichte].sort((a, b) => a.datum.localeCompare(b.datum)).at(-1)?.kg;
-  const start = art === 'trainings' ? 0 : art === 'gewicht' ? letztesGewicht ?? '' : '';
-  await zielForm({ id: neueId(), art, monate, von, bis: R.zielTermin(von, monate), start, ziel: '', tests: [] });
+  const gewicht = [...S.gewichte].sort((a, b) => a.datum.localeCompare(b.datum)).at(-1)?.kg;
+  return zielForm(art, [], { von, start: art === 'trainings' ? 0 : art === 'gewicht' ? gewicht ?? '' : '' });
 }
 
-async function zielForm(eintrag) {
-  let ziel = { ...eintrag };
+function zielEdit(art) {
+  const stufen = R.zielStufen(S.ziele, art, R.isoTag(new Date()));
+  if (stufen.length) return zielForm(art, stufen, stufen[0]);
+}
+
+/** Ein Formular für das Ziel und seine Zwischenziele. Gespeichert wird je Stufe ein Eintrag wie bisher. */
+async function zielForm(art, alt, { von, start }) {
+  if (zielSpeichert) return;
+  const gewicht = art === 'gewicht';
+  const einheit = gewicht ? ' in kg' : art === 'trainings' ? ' (Trainings)' : ' (Wiederholungen)';
+  const input = `inputmode="${gewicht ? 'decimal' : 'numeric'}" autocomplete="off"`;
+  let zeilen = alt.map((x) => ({ id: x.id, ziel: x.ziel, bis: x.bis }));
+  if (!zeilen.length) zeilen = [{ ziel: '', bis: R.zielTermin(von, 6) }];
+  if (zeilen.length === 1) zeilen.unshift({ ziel: '', bis: '' });
   let fehler = '';
   for (;;) {
-    const gewicht = ziel.art === 'gewicht';
-    const einheit = gewicht ? ' (kg)' : ziel.art === 'trainings' ? ' (Einheiten)' : ' (Wdh.)';
-    const input = gewicht ? 'inputmode="decimal"' : 'inputmode="numeric"';
-    const antwort = frage(R.ZIEL_ARTEN[ziel.art], `
-      ${fehler ? `<p role="alert">${fehler}</p>` : ''}
-      <p class="leise">Zeitraum: ${ziel.monate} Monate. Der vorgeschlagene Zieltermin ist änderbar.</p>
-      ${zielFeld('zielVon', 'Startdatum', ziel.von, 'type="date"')}
-      ${zielFeld('zielBis', 'Zieldatum', ziel.bis, 'type="date"')}
-      ${ziel.art === 'trainings' ? '' : zielFeld('zielStart', `Startwert${einheit}`, ziel.start, input)}
-      ${zielFeld('zielWert', `Zielwert${einheit}`, ziel.ziel, input)}
-    `, [['ja', 'Speichern', 'haupt'], ['nein', 'Abbrechen']]);
-    const vonFeld = $('#zielVon');
-    const bisFeld = $('#zielBis');
-    let empfohlen = vonFeld.value ? R.zielTermin(vonFeld.value, ziel.monate) : '';
-    vonFeld.addEventListener('change', () => {
-      if (!vonFeld.value) return;
-      const neu = R.zielTermin(vonFeld.value, ziel.monate);
-      if (!bisFeld.value || bisFeld.value === empfohlen) bisFeld.value = neu;
-      empfohlen = neu;
-    });
-    if (await antwort !== 'ja') return;
-    const start = ziel.art === 'trainings' ? 0 : leseZahl($('#zielStart').value);
-    const wert = leseZahl($('#zielWert').value);
-    ziel = { ...ziel, von: $('#zielVon').value, bis: $('#zielBis').value, start, ziel: wert, geaendert: Date.now() };
-    if (R.pruefeZiel(ziel)) return zielSpeichern(ziel);
-    fehler = 'Prüf deine Werte und Daten. Das Zieldatum muss nach dem Start liegen und der Zielwert muss sich vom Startwert unterscheiden.';
+    const letzte = zeilen.length - 1; const mehrere = letzte > 1;
+    const antwort = frage(R.ZIEL_ARTEN[art], `
+      ${fehler ? `<p role="alert" class="fehler">${fehler}</p>` : ''}
+      ${zielFeld(`zw${letzte}`, gewicht ? 'Zielgewicht in kg' : `Ziel${einheit}`, zeilen[letzte].ziel, input)}${zielFeld(`zb${letzte}`, 'Bis wann', zeilen[letzte].bis, 'type="date"')}
+      ${zeilen.slice(0, -1).map((x, i) => `${zielFeld(`zw${i}`, `${mehrere ? `${i + 1}. ` : ''}Zwischenziel${einheit} (freiwillig)`, x.ziel, input)}${zielFeld(`zb${i}`, `${mehrere ? `${i + 1}. ` : ''}Zwischenziel bis`, x.bis, 'type="date"')}`).join('')}
+      ${gewicht ? '<div id="zielFolge" class="karte folge" aria-live="polite"></div>' : ''}
+      <details ${start === '' || (fehler && !alt.length) ? 'open' : ''}><summary>Start</summary>${art === 'trainings' ? '' : zielFeld('zielStart', `Startwert${einheit}`, start, input)}${zielFeld('zielVon', 'Startdatum', von, 'type="date"')}</details>
+    `, [['ja', 'Speichern', 'haupt'], ['nein', 'Abbrechen'], ...(alt.length ? [['weg', 'Ziel entfernen', 'gefahr']] : [])]);
+    const lesen = () => {
+      zeilen = zeilen.map((x, i) => ({ ...x, ziel: leseZahl($(`#zw${i}`).value) ?? '', bis: $(`#zb${i}`).value }));
+      von = $('#zielVon').value; start = art === 'trainings' ? 0 : leseZahl($('#zielStart').value) ?? '';
+    };
+    const bauen = () => {
+      const genutzt = zeilen.filter((x, i) => i === letzte || x.ziel !== '' || x.bis);
+      return genutzt.map((x) => ({ tests: alt[0]?.tests ?? [], monate: R.zielMonate(von, x.bis), id: x.id ?? neueId(), art, von, bis: x.bis, start, ziel: x.ziel, geaendert: Date.now() }));
+    };
+    if (gewicht) {
+      const folge = () => {
+        lesen(); const neu = bauen(); const problem = R.pruefeStufen(neu);
+        if (problem) { $('#zielFolge').innerHTML = `<p class="klein">${problem}</p>`; return; }
+        const tempo = R.stufenTempo(neu); const p = ernaehrungProfil(tempo);
+        $('#zielFolge').innerHTML = `<p class="klein leise">${tempo >= 0 ? `Das sind im Schnitt ${z(tempo, 1)} kg weniger pro Woche.` : `Das sind im Schnitt ${z(-tempo, 1)} kg mehr pro Woche. Die Kalorien sind dafür nicht erhöht.`}${p?.kcal != null ? ' Dein eigener Kalorienwert bleibt.' : ''}</p>${p ? proTag(ernaehrungTageswerte(p)) : ''}`;
+      };
+      $('#dialog').oninput = folge; folge();
+    }
+    const wahl = await antwort; $('#dialog').oninput = null;
+    if (wahl === 'weg') {
+      if (await frage('Ziel entfernen?', `<p>Das Ziel${alt.length > 1 ? ' und die Zwischenziele' : ''}${alt[0].tests.length ? ' und die eingetragenen Tests' : ''} werden gelöscht.</p>`, [['nein', 'Behalten', 'haupt'], ['ja', 'Entfernen', 'gefahr']]) === 'ja') await zieleSpeichern(alt.flatMap((x) => x.ids), []);
+      return;
+    }
+    if (wahl !== 'ja') return;
+    lesen(); const neu = bauen(); fehler = R.pruefeStufen(neu);
+    if (!fehler) return zieleSpeichern(alt.flatMap((x) => x.ids), neu);
   }
 }
 
-async function zielTest(id) {
-  const ziel = zielFinden(id);
-  if (!ziel || zielSpeichert) return;
-  const heute = R.isoTag(new Date());
-  if (heute < ziel.von) { melde('Der Zielzeitraum hat noch nicht begonnen.'); return; }
-  const max = heute < ziel.bis ? heute : ziel.bis;
+async function zielTest(art) {
+  const stufen = R.zielStufen(S.ziele, art, R.isoTag(new Date()));
+  if (!stufen.length || zielSpeichert) return;
+  const heute = R.isoTag(new Date()); const { von } = stufen[0]; const ende = stufen.at(-1).bis;
+  if (heute < von) { melde('Dein Ziel beginnt erst später.'); return; }
+  const max = heute < ende ? heute : ende;
   let tag = max;
   let wert = '';
   let fehler = '';
   for (;;) {
     const wahl = await frage('Test eintragen', `
-      ${fehler ? `<p role="alert">${fehler}</p>` : ''}
-      <p>${R.ZIEL_ARTEN[ziel.art]}</p>
-      ${zielFeld('testTag', 'Datum', tag, `type="date" min="${esc(ziel.von)}" max="${esc(max)}"`)}
-      ${zielFeld('testWert', 'Saubere Wiederholungen am Stück', wert, 'inputmode="numeric"')}
+      ${fehler ? `<p role="alert" class="fehler">${fehler}</p>` : ''}
+      <p>${R.ZIEL_ARTEN[art]}</p>
+      ${zielFeld('testTag', 'Datum', tag, `type="date" min="${esc(von)}" max="${esc(max)}"`)}
+      ${zielFeld('testWert', 'Saubere Wiederholungen am Stück', wert, 'inputmode="numeric" autocomplete="off"')}
       <p class="klein leise">Ein neuer Test am selben Datum ersetzt den bisherigen.</p>
     `, [['ja', 'Speichern', 'haupt'], ['nein', 'Abbrechen']]);
     if (wahl !== 'ja') return;
     tag = $('#testTag').value;
-    wert = leseZahl($('#testWert').value);
-    const neu = { ...ziel, tests: [...ziel.tests.filter((t) => t.tag !== tag), { tag, wert }], geaendert: Date.now() };
-    if (tag >= ziel.von && tag <= max && R.pruefeZiel(neu)) return zielSpeichern(neu);
-    fehler = 'Wähle ein Datum im Zielzeitraum und gib eine ganze Wiederholungszahl ein.';
+    wert = leseZahl($('#testWert').value) ?? '';
+    // Der Test zählt für das Ziel und alle Zwischenziele
+    const neu = stufen.map(({ ids, ...x }) => ({ ...x, tests: [...x.tests.filter((t) => t.tag !== tag), { tag, wert }], geaendert: Date.now() }));
+    if (tag >= von && tag <= max && neu.every(R.pruefeZiel)) return zieleSpeichern(stufen.flatMap((x) => x.ids), neu);
+    fehler = 'Wähle ein Datum im Zeitraum deines Ziels und gib eine ganze Zahl ein.';
   }
-}
-
-async function zielWeg(id) {
-  if (!zielFinden(id) || zielSpeichert) return;
-  if (await frage('Ziel entfernen?', '<p>Das Ziel und die dazu eingetragenen Tests werden gelöscht.</p>', [['nein', 'Behalten', 'haupt'], ['ja', 'Entfernen', 'gefahr']]) === 'ja') await zielSpeichern(null, id);
 }
 
 // ---------- Plan ----------
@@ -858,7 +889,7 @@ async function importieren(datei) {
       const daten = await DB.allesLesen();
       S.ziele = daten.ziele;
       S.einstellungen = { ...STANDARD, ...daten.einstellungen };
-      ansicht = { tab: 'verlauf', sub: 'ziele' };
+      ansicht = { tab: 'verlauf', sub: 'koerper' };
       zeige(true);
       melde('Ziele und Ernährung übernommen');
     }
@@ -1101,9 +1132,8 @@ const aktionen = {
   async loeschen() { if (await frage('Training löschen?', '<p>Das lässt sich nicht rückgängig machen. Deine aktuelle Woche bleibt, wie sie ist.</p>', [['nein', 'Behalten', 'haupt'], ['ja', 'Löschen', 'gefahr']]) !== 'ja') return; const id = ansicht.training; if (await sicher(DB.trainingLoeschen(id))) { S.trainings = S.trainings.filter((t) => t.id !== id); ansicht = { tab: 'verlauf' }; zeige(true); } },
   async gewicht() { const kg = leseZahl($('#gk').value); const d = $('#gd').value; if (!(kg >= 20 && kg <= 400) || !d) { melde('Trag Datum und ein Gewicht zwischen 20 und 400 kg ein.'); return; } const x = { datum: d, kg, geaendert: Date.now() }; if (await sicher(DB.gewichtSpeichern(x))) { S.gewichte = [...S.gewichte.filter((g) => g.datum !== d), x]; melde('Eingetragen'); zeige(); } },
   async gweg(v) { if (await frage('Eintrag löschen?', '', [['nein', 'Behalten', 'haupt'], ['ja', 'Löschen', 'gefahr']]) === 'ja' && await sicher(DB.gewichtLoeschen(v))) { S.gewichte = S.gewichte.filter((g) => g.datum !== v); zeige(); } },
-  zielMonate(v) { ansicht.zielMonate = v; zeige(); },
-  zielNeu, zielTest, zielWeg, ernaehrungEdit, ernaehrungUebernehmen,
-  zielEdit(v) { const ziel = zielFinden(v); if (ziel && !zielSpeichert) return zielForm(ziel); },
+  zielNeu, zielEdit, zielTest, ernaehrungEdit, ernaehrungUebernehmen,
+  anderesDatum() { $('#gdFeld').hidden = false; $('[data-a=anderesDatum]').remove(); $('#gd').focus(); },
   block(v) { ansicht.block = Number(v); zeige(); },
   planEinheit(v) { ansicht.block ??= S.programm.runde ? 2 : 1; ansicht.planEinheit = v; zeige(true); },
   planZurueck() { delete ansicht.planEinheit; zeige(true); },

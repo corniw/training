@@ -103,7 +103,7 @@ input[type=checkbox]:checked::after { transform: translateX(20px); background: v
 .wahl button { min-height: 44px; padding: 4px; border-radius: 12px; background: none; color: var(--leise); font-size: .9375rem; line-height: 1.2; overflow-wrap: normal; }
 .wahl button[aria-pressed=true] { background: var(--akzent); color: var(--auf-akzent); font-weight: 650; }
 .wahl:has(> :nth-child(4)) button { padding-inline: 0; font-size: .875rem; }
-.verlauf-wahl .wahl { grid-auto-flow: row; grid-template-columns: repeat(3, minmax(0, 1fr)); margin-bottom: 24px; }
+.verlauf-wahl .wahl { margin-bottom: 24px; }
 .verlauf-wahl + h2 { margin-top: 0; }
 
 /* Listen und Karten */
@@ -129,12 +129,31 @@ input[type=checkbox]:checked::after { transform: translateX(20px); background: v
 .hinweis p { margin: 0 0 8px; }
 .hinweis > button { width: 100%; margin-top: 8px; }
 .karten { display: grid; gap: 12px; list-style: none; margin: 0; padding: 0; }
-.ziel-karte { padding: 20px; border-radius: 20px; background: var(--flaeche); }
-.ziel-karte .titelzeile { align-items: flex-start; }
-.ziel-karte h3 { margin: 0; font-size: 1.0625rem; }
-.ziel-karte p { margin: 8px 0 0; }
-.ziel-karte .titelzeile + p { margin: 4px 0 0; }
-.ziel-karte .weg { margin: -12px -14px -12px 0; }
+.karte { margin: 0 0 12px; padding: 20px; border-radius: 20px; background: var(--flaeche); }
+.karte h3 { margin: 0; font-size: 1.0625rem; }
+.karte p { margin: 12px 0 0; }
+.karte .text { margin: 8px 0 -8px; }
+.karte .text + .text { margin-top: 0; }
+.karte.unten, .breit.unten { margin-bottom: 24px; }
+.karte .gross { margin: 4px 0 0; font-size: 2.5rem; line-height: 1.1; font-weight: 700; letter-spacing: -.02em; font-variant-numeric: tabular-nums; }
+.gross small { font-size: 1.125rem; font-weight: 550; letter-spacing: 0; }
+.textknoepfe { display: flex; flex-wrap: wrap; gap: 0 24px; margin: 8px 0 -8px; }
+.karte .textknoepfe .text { margin: 0; }
+.stufen { list-style: none; margin: 16px 0 0; padding: 0; }
+.stufen li { position: relative; display: grid; grid-template-columns: 12px auto 1fr; gap: 12px; align-items: center; min-height: 38px; }
+.stufen li::before { content: ""; z-index: 1; width: 12px; height: 12px; border: 2px solid var(--leise); border-radius: 50%; background: var(--flaeche); }
+.stufen .da::before { border-color: var(--akzent); background: var(--akzent); }
+.stufen li + li::after { content: ""; position: absolute; left: 5px; top: -50%; height: 100%; border-left: 2px solid var(--linie); }
+.stufen b { font-variant-numeric: tabular-nums; }
+.stufen span { color: var(--leise); font-size: .875rem; text-align: right; }
+.protag { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-top: 8px; }
+.protag b { display: block; font-size: 1.5rem; line-height: 1.2; font-variant-numeric: tabular-nums; }
+.protag span { color: var(--leise); font-size: .875rem; }
+.eintragen { display: flex; gap: 8px; margin-top: 16px; }
+.eintragen input { flex: 1; height: 48px; }
+.eintragen .haupt { flex: none; width: auto; min-height: 48px; margin: 0; padding: 8px 18px; }
+.folge { margin: 20px 0 8px; background: var(--flaeche2); }
+.folge p:first-child { margin: 0; }
 progress { appearance: none; -webkit-appearance: none; display: block; width: 100%; height: 8px; margin: 12px 0; border: 0; border-radius: 4px; overflow: hidden; background: var(--flaeche2); }
 progress::-webkit-progress-bar { background: var(--flaeche2); }
 progress::-webkit-progress-value { background: var(--akzent); border-radius: 4px; }
@@ -217,10 +236,6 @@ dialog .haupt { margin: 0; }
 .monat .wt { min-height: 28px; color: var(--leise); font-size: .875rem; }
 .monat button { background: var(--akzent); color: var(--auf-akzent); font-weight: 650; }
 .monat .heute { box-shadow: inset 0 0 0 2px var(--linie); }
-.gewicht-form { display: grid; grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr); gap: 16px 12px; padding: 20px; border-radius: 20px; background: var(--flaeche); }
-.gewicht-form .feld { margin: 0; }
-.gewicht-form input { height: 52px; }
-.gewicht-form .haupt { grid-column: 1 / -1; margin: 0; }
 .gewicht-legende { display: flex; flex-wrap: wrap; gap: 4px 16px; color: var(--leise); }
 .gewicht-legende span { display: inline-flex; align-items: center; gap: 8px; }
 .gewicht-legende i { width: 20px; border-top: 2px solid var(--akzent-text); }
@@ -236,7 +251,6 @@ dialog .haupt { margin: 0; }
 
 /* Plan */
 :where(.titelzeile) { display: flex; align-items: center; justify-content: space-between; gap: 16px; margin: 32px 0 8px; }
-.ziel-karte .titelzeile { margin: 0; }
 .titelzeile h2 { margin: 0; }
 .titelzeile button:not(.weg) { min-height: 44px; font-size: .9375rem; }
 .tabelle { overflow-x: auto; margin: 0; }
