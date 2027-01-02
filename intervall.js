@@ -6,6 +6,18 @@ export const UEBUNGEN = [
   'Hampelmänner', 'Rückenstrecker in Bauchlage', 'Burpees', 'Trizepsstütz am Stuhl', 'Kniehebelauf', 'Fahrrad-Crunches',
 ];
 
+/** Fertige Einheiten zum spontanen Starten. Sie gehören nicht zum Trainingsplan. */
+export const EINHEITEN = [
+  {
+    id: 'hiit', name: 'HIIT Ganzkörper', aktiv: 40, pause: 20, runden: 2, rundenpause: 20,
+    uebungen: [
+      'Locker laufen, Arme öffnen und schließen', 'Burpees', 'Schattenboxen', 'Skater-Ausfallschritte', 'Kniebeugen, links und rechts verlagern',
+      'Gehen in der Hocke', 'Enge Liegestütze', 'Arme vorn öffnen und schließen', 'Arme seitlich heben und senken', 'Bauchlage, Beine im Wechsel heben',
+      'Bauchlage, Arme nach vorn und hinten', 'Rückenlage, Hand zum anderen Fuß', 'Klappmesser mit angezogenen Knien', 'Bergsteiger', 'Stütz mit weit gestreckten Armen',
+    ],
+  },
+];
+
 export const VORLAGEN = [[30, 30], [40, 20], [45, 15], [20, 10]];
 export const VORLAUF = 10;
 export const STANDARD_INTERVALL = { aktiv: 30, pause: 30, runden: 3, rundenpause: 60, uebungen: UEBUNGEN.slice(0, 8), eigene: [] };
