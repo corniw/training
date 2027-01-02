@@ -1,6 +1,6 @@
 // Bei jeder neuen Fassung der App die Nummer erhöhen, sonst sieht das Handy die Änderung nicht.
 const PRAEFIX = 'corniw-training-';
-const CACHE = `${PRAEFIX}1.8.0`;
+const CACHE = `${PRAEFIX}1.8.1`;
 const DATEIEN = ['./', 'index.html', 'style.css', 'app.js', 'regeln.js', 'intervall.js', 'figuren.js', 'speicher.js', 'abgleich.js', 'abgleich-skript.txt', 'trainingsplan.json', 'manifest.webmanifest', 'icon-180.png', 'icon-192.png', 'icon-512.png', 'icon-maskable.png'];
 
 self.addEventListener('install', (e) => {

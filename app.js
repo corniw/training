@@ -4,7 +4,7 @@ import * as I from './intervall.js';
 import * as A from './abgleich.js';
 import { figur, figurNah, figurenStarten, figurTeil, hatFigur } from './figuren.js';
 
-const VERSION = '1.8.0';
+const VERSION = '1.8.1';
 const STANDARD = { ablagen: false, stange: 20, scheiben: [], khSprung: 2, baender: [], ton: true, lautlos: true, vibration: true, wach: true, design: 'dunkel', groesse: null, startgewicht: null, eiweiss: null, letzterExport: null };
 const TAG = 864e5;
 

@@ -355,90 +355,139 @@ export function figurTeil(name, anteil) { const f = Object.hasOwn(FIGUREN, name)
 
 // ---------- Zeichnen ----------
 
-const KAPSELN = 22; const STANGEN = 10; const POLSTERZAHL = 2;
-const ECKEN = 'attribute vec2 p; varying vec2 v; void main() { v = p; gl_Position = vec4(p, 0., 1.); }';
-// Der Körper ist eine Abstandsfunktion aus weich verbundenen Kapseln und Ellipsoiden. Jeder Bildpunkt tastet sich an die Oberfläche heran.
-const PUNKTE = `precision highp float;
-varying vec2 v; uniform vec4 A[${KAPSELN}]; uniform vec4 B[${KAPSELN}]; uniform float F[${KAPSELN}]; uniform vec3 M[4]; uniform vec3 X[9];
-uniform vec3 rechts, hoch, tief; uniform vec2 masse; uniform vec4 S[${STANGEN}], T[${STANGEN}], K[${POLSTERZAHL}], L[${POLSTERZAHL}]; uniform float stangen, polster, pixel, blickhoehe; uniform vec2 versatz; uniform vec4 kugel;
-// Der Muskelbauch sitzt im oberen Drittel, zum Beispiel bei der Wade
-float kapsel(vec3 p, vec4 a, vec4 b, float f) { vec3 q = p - a.xyz, d = b.xyz - a.xyz; float h = clamp(dot(q, d) / dot(d, d), 0., 1.); return length(q - d * h) - mix(a.w, b.w, h) - fract(f) * 67.5 * h * (1. - h) * (1. - h); }
-float oval(vec3 q, vec3 r) { float a = length(q / r), b = length(q / (r * r)); return a * (a - 1.) / max(b, .0001); }
-float weich(float a, float b, float k) { float h = max(k - abs(a - b), 0.) / k; return min(a, b) - h * h * k * .25; }
-float kasten(vec3 p, vec3 b) { vec3 q = abs(p) - b + .6; return length(max(q, 0.)) + min(max(q.x, max(q.y, q.z)), 0.) - .6; }
-float stange(vec3 p, vec3 a, vec3 b, float r) { vec3 d = b - a; float l = length(d); d /= l; vec3 q = p - a; float x = dot(q, d); vec2 w = vec2(length(q - d * x) - r, abs(x - l * .5) - l * .5) + .25; return min(max(w.x, w.y), 0.) + length(max(w, 0.)) - .25; }
-// Abstand zum nächsten Gerät und dessen Farbe
-vec2 geraet(vec3 p) {
-  vec2 e = vec2(1e3, 0.);
-  for (int i = 0; i < ${STANGEN}; i++) { if (float(i) >= stangen) break; float d = stange(p, S[i].xyz, T[i].xyz, S[i].w); if (d < e.x) e = vec2(d, T[i].w); }
-  for (int i = 0; i < ${POLSTERZAHL}; i++) { if (float(i) >= polster) break; vec3 q = p - K[i].xyz; float c = cos(K[i].w), s = sin(K[i].w); float d = kasten(vec3(c * q.x + s * q.y, c * q.y - s * q.x, q.z), L[i].xyz); if (d < e.x) e = vec2(d, L[i].w); }
-  return e;
-}
+const KAPSELN = 22; const STANGEN = 10; const POLSTERZAHL = 2; const SCHATTEN = 512;
+// Der Körper besteht aus Kapseln und Ellipsoiden. Jede bekommt ein Netz, dessen Ecken auf die gemeinsame, weich verbundene Oberfläche rücken.
+// So rechnet das Gerät nur an einigen tausend Ecken statt viele Male an jedem Bildpunkt.
+const GEMEINSAM = `precision highp float; precision highp int;
+uniform vec4 A[${KAPSELN}], B[${KAPSELN}]; uniform float F[${KAPSELN}]; uniform vec3 M[4], X[9]; uniform vec3 rechts, hoch, tief, licht; uniform vec4 kugel;
 // f nach vorn, u nach oben, q zur Seite
 vec3 lage(vec3 p, int i) { if (i == 0) { p -= M[0]; return vec3(dot(p, X[0]), dot(p, X[1]), dot(p, X[2])); } if (i == 1) { p -= M[1]; return vec3(dot(p, X[3]), dot(p, X[4]), dot(p, X[5])); } if (i == 2) { p -= M[2]; return vec3(dot(p, X[3]), dot(p, X[4]), dot(p, X[5])); } p -= M[3]; return vec3(dot(p, X[6]), dot(p, X[7]), dot(p, X[8])); }
-float beckenteil(vec3 p) { return oval(lage(p, 0), vec3(5.4, 6.2, 7.3)); }
-float rumpf(vec3 p) { return weich(oval(lage(p, 1), vec3(4.7, 8.5, 7.)), oval(lage(p, 2), vec3(5.5, 9.4, 9.9)), 4.); }
-float haar(vec3 q) { return max(oval(q - vec3(-.7, 1.3, 0.), vec3(5.5, 5.5, 4.85)), (1.1 + .92 * q.x + .03 * q.z * q.z - q.y) * .7); }
-float kopfform(vec3 p) {
-  vec3 q = lage(p, 3); float d = oval(q - vec3(-.3, .9, 0.), vec3(5.5, 5.5, 4.6)); d = weich(d, oval(q - vec3(1.3, -2.9, 0.), vec3(3.9, 3.7, 3.4)), 2.5);
-  d = weich(d, length(q - vec3(5.2, -1.1, 0.)) - .75, 1.2); return min(min(d, oval(vec3(q.x + .2, q.y + .6, abs(q.z) - 4.6), vec3(1.1, 1.6, .6))), haar(q));
+float oval(vec3 q, vec3 r) { float a = length(q / r), b = length(q / (r * r)); return a * (a - 1.) / max(b, .0001); }
+// Der Muskelbauch sitzt im oberen Drittel, zum Beispiel bei der Wade
+float dicke(vec4 a, vec4 b, float f, float h) { return mix(a.w, b.w, h) + fract(f) * 67.5 * h * (1. - h) * (1. - h); }
+vec3 lichtort(vec3 p) { vec3 r = normalize(cross(licht, vec3(1., 0., 0.))), u = cross(r, licht), q = p - kugel.xyz; return vec3(dot(q, r), dot(q, u), -dot(q, licht)) / kugel.w; }
+`;
+const ECKEN = `${GEMEINSAM}
+attribute float teil, h; attribute vec3 n; varying vec3 ort, normale; varying float sorte;
+uniform vec2 masse, versatz; uniform float blickhoehe, ausLicht; uniform vec4 S[${STANGEN}], T[${STANGEN}], K[${POLSTERZAHL}], L[${POLSTERZAHL}];
+vec3 welt(vec3 v, int i) { if (i == 0) return X[0] * v.x + X[1] * v.y + X[2] * v.z; if (i < 3) return X[3] * v.x + X[4] * v.y + X[5] * v.z; return X[6] * v.x + X[7] * v.y + X[8] * v.z; }
+vec3 mitte(int i) { if (i == 0) return M[0]; if (i == 1) return M[1]; if (i == 2) return M[2]; return M[3]; }
+// Abstand in w, Richtung nach außen in xyz
+vec4 kapsel(vec3 p, vec4 a, vec4 b, float f) {
+  vec3 d = b.xyz - a.xyz, q = p - a.xyz; float l = length(d); d /= l; float h = clamp(dot(q, d) / l, 0., 1.); q -= d * h * l; float w = length(q);
+  float steil = h > 0. && h < 1. ? (b.w - a.w + fract(f) * 67.5 * (1. - h) * (1. - 3. * h)) / l : 0.;
+  return vec4(normalize(q / max(w, .001) - d * steil), w - dicke(a, b, f, h));
 }
-float feld(vec3 p) {
-  float d = weich(beckenteil(p), rumpf(p), 2.);
+vec4 ei(vec3 p, int i, vec3 m, vec3 r) { vec3 q = lage(p, i) - m; return vec4(welt(normalize(q / (r * r) + vec3(0., 1e-5, 0.)), i), oval(q, r)); }
+vec4 weich(vec4 a, vec4 b, float k) { float h = max(k - abs(a.w - b.w), 0.) / k; vec4 x = a.w < b.w ? a : b, y = a.w < b.w ? b : a; return vec4(mix(x.xyz, y.xyz, h * .5), x.w - h * h * k * .25); }
+vec4 feld(vec3 p) {
+  vec4 d = weich(ei(p, 0, vec3(0.), vec3(5.4, 6.2, 7.3)), weich(ei(p, 1, vec3(0.), vec3(4.7, 8.5, 7.)), ei(p, 2, vec3(0.), vec3(5.5, 9.4, 9.9)), 4.), 2.);
   for (int i = 0; i < ${KAPSELN}; i++) d = weich(d, kapsel(p, A[i], B[i], F[i]), F[i] > 1.9 && F[i] < 3. ? 3.2 : 1.1);
-  d = weich(d, kopfform(p), .8);
-  return min(d, geraet(p).x);
+  vec4 k = weich(ei(p, 3, vec3(-.3, .9, 0.), vec3(5.5, 5.5, 4.6)), ei(p, 3, vec3(1.3, -2.9, 0.), vec3(3.9, 3.7, 3.4)), 2.5);
+  d = weich(d, weich(k, ei(p, 3, vec3(5.2, -1.1, 0.), vec3(.75)), 1.2), .8); return vec4(normalize(d.xyz), d.w);
 }
-float schatten(vec3 p, vec3 l) { float s = 1., t = 1.5; for (int i = 0; i < 14; i++) { float d = feld(p + l * t); s = min(s, 7. * d / t); t += clamp(d, 1.5, 8.); if (s < .02 || t > 85.) break; } return clamp(s, 0., 1.); }
+void quer(vec3 d, out vec3 a, out vec3 b) { a = normalize(cross(d, abs(d.y) < .9 ? vec3(0., 1., 0.) : vec3(1., 0., 0.))); b = cross(d, a); }
 void main() {
-  vec3 o = vec3(0., blickhoehe, 0.) + rechts * (v.x * masse.x + versatz.x) + hoch * (v.y * masse.y + versatz.y) - tief * 110.;
-  vec3 l = normalize(rechts * -.5 + vec3(0., 1., 0.) - tief * .6);
-  float t = 20., d = 0., nah = 1e3; bool da = false;
-  // Strahlen, die am Körper vorbeigehen, sparen sich die Suche
-  vec3 w = kugel.xyz - o; float mitte = dot(w, tief); float quer = length(w - tief * mitte);
-  if (quer < kugel.w) { t = mitte - sqrt(kugel.w * kugel.w - quer * quer); for (int i = 0; i < 60; i++) { d = feld(o + tief * t); nah = min(nah, d); if (d < .05) { da = true; break; } t += d * .9; if (t > mitte + kugel.w) break; } }
-  float boden = -o.y / tief.y; vec4 farbe = vec4(0.);
-  vec3 b = o + tief * boden; vec2 m = abs(b.xz) - vec2(54., 21.); float rand = length(max(m, 0.)) + min(max(m.x, m.y), 0.) - 3.;
-  float matte = clamp(.5 - rand / pixel, 0., 1.);
-  if (matte > 0.) farbe = vec4(vec3(.27, .31, .38) * mix(.45, 1., schatten(b, l)), 1.) * matte;
-  float deckung = da ? 1. : clamp(1. - nah / pixel, 0., 1.);
-  if (da && (t < boden || matte <= 0.)) {
-    vec3 p = o + tief * t; vec2 e = vec2(.08, 0.);
-    vec3 n = normalize(vec3(feld(p + e.xyy) - feld(p - e.xyy), feld(p + e.yxy) - feld(p - e.yxy), feld(p + e.yyx) - feld(p - e.yyx)));
-    vec3 haut = vec3(.85, .63, .49), hemd = vec3(.17, .4, .66), hose = vec3(.12, .13, .17), c = haut;
-    float best = beckenteil(p), f = 1.; float k = rumpf(p); if (k < best) { best = k; f = 2.; }
+  int i = int(teil + .5); vec3 p, r, a, b; sorte = 9.; normale = vec3(0., 1., 0.);
+  if (i < ${KAPSELN}) { vec4 u = A[i], v = B[i]; vec3 d = normalize(v.xyz - u.xyz); quer(d, a, b); p = mix(u.xyz, v.xyz, h) + (a * n.x + b * n.y + d * n.z) * dicke(u, v, F[i], h); }
+  else if (i < 31) {
+    int k = 3; vec3 m = vec3(0.);
+    if (i == 22) { k = 0; r = vec3(5.4, 6.2, 7.3); } else if (i == 23) { k = 1; r = vec3(4.7, 8.5, 7.); } else if (i == 24) { k = 2; r = vec3(5.5, 9.4, 9.9); }
+    else if (i == 25) { m = vec3(-.3, .9, 0.); r = vec3(5.5, 5.5, 4.6); } else if (i == 26) { m = vec3(1.3, -2.9, 0.); r = vec3(3.9, 3.7, 3.4); } else if (i == 27) { m = vec3(5.2, -1.1, 0.); r = vec3(.75); }
+    else if (i == 30) { m = vec3(-.7, 1.3, 0.); r = vec3(5.5, 5.5, 4.85); sorte = 7.; } else { m = vec3(-.2, -.6, i == 28 ? 4.6 : -4.6); r = vec3(1.1, 1.6, .6); sorte = 8.; }
+    p = mitte(k) + welt(m + n * r, k); normale = welt(normalize(n / r), k);
+  } else if (i < 41) {
+    vec4 u = S[i - 31], v = T[i - 31]; vec3 d = v.xyz - u.xyz; float l = length(d); d /= l; quer(d, a, b); float rund = min(.25, u.w * .5);
+    float halb = sign(h) * (l * .5 - rund) + n.z * rund; p = (u.xyz + v.xyz) * .5 + d * halb + (a * n.x + b * n.y) * (abs(h) > 1.5 ? 0. : 1.) * rund + (abs(h) > 1.5 ? vec3(0.) : (u.w - rund) * (length(n.xy) > .001 ? a * n.x + b * n.y : vec3(0.)) / max(length(n.xy), .001));
+    normale = a * n.x + b * n.y + d * n.z; sorte = v.w;
+  } else if (i < 43) {
+    vec4 u = K[i - 41], v = L[i - 41]; float c = cos(u.w), s = sin(u.w); float o = floor(h / 4.), g = h - o * 4.; vec3 z = vec3(g > .5 && g < 2.5 ? -1. : 1., o > .5 ? 1. : -1., g > 1.5 ? -1. : 1.);
+    vec3 q = h > 7.5 ? n * v.y : z * (v.xyz - .6) + n * .6; p = u.xyz + vec3(c * q.x - s * q.y, s * q.x + c * q.y, q.z); normale = vec3(c * n.x - s * n.y, s * n.x + c * n.y, n.z); sorte = v.w;
+  } else { p = vec3(n.x, 0., n.z); sorte = 10.; }
+  if (i < 28) { vec4 f = feld(p); if (f.w > -2.) { p -= f.xyz * f.w; f = feld(p); p -= f.xyz * f.w; } normale = f.xyz; }
+  ort = p; vec3 q = p - vec3(0., blickhoehe, 0.);
+  gl_Position = ausLicht > .5 ? vec4(lichtort(p), 1.) : vec4((dot(q, rechts) - versatz.x) / masse.x, (dot(q, hoch) - versatz.y) / masse.y, dot(q, tief) / 150., 1.);
+}`;
+const PUNKTE = `${GEMEINSAM}
+varying vec3 ort, normale; varying float sorte; uniform float ausLicht, pixel; uniform sampler2D karte;
+float kapsel(vec3 p, vec4 a, vec4 b, float f) { vec3 q = p - a.xyz, d = b.xyz - a.xyz; float h = clamp(dot(q, d) / dot(d, d), 0., 1.); return length(q - d * h) - dicke(a, b, f, h); }
+float schnitt(vec3 q) { return 1.1 + .92 * q.x + .03 * q.z * q.z - q.y; }
+float haar(vec3 q) { return max(oval(q - vec3(-.7, 1.3, 0.), vec3(5.5, 5.5, 4.85)), schnitt(q) * .7); }
+float probe(vec3 k, vec2 v) { return step(k.z, dot(texture2D(karte, k.xy + v), vec4(1., 1. / 255., 1. / 65025., 0.))); }
+float schatten(vec3 p, float weite) {
+  vec3 k = lichtort(p) * .5 + .5; if (k.x < .01 || k.y < .01 || k.x > .99 || k.y > .99) return 1.; k.z -= .5 / kugel.w; vec2 w = vec2(weite / kugel.w * .5); float s = probe(k, vec2(0.));
+  s += probe(k, w * vec2(.5, 0.)) + probe(k, w * vec2(-.5, 0.)) + probe(k, w * vec2(.25, .43)) + probe(k, w * vec2(-.25, .43)) + probe(k, w * vec2(.25, -.43)) + probe(k, w * vec2(-.25, -.43));
+  s += probe(k, w * vec2(.92, .38)) + probe(k, w * vec2(.38, .92)) + probe(k, w * vec2(-.38, .92)) + probe(k, w * vec2(-.92, .38)) + probe(k, w * vec2(-.92, -.38)) + probe(k, w * vec2(-.38, -.92)) + probe(k, w * vec2(.38, -.92)) + probe(k, w * vec2(.92, -.38));
+  return s / 15.;
+}
+void main() {
+  vec3 p = ort, c = vec3(.85, .63, .49);
+  if (sorte > 6.5 && sorte < 7.5) { if (schnitt(lage(p, 3)) > 0.) discard; c = vec3(.17, .11, .08); }
+  if (ausLicht > .5) { float z = clamp(gl_FragCoord.z, 0., .9999); vec3 e = fract(z * vec3(1., 255., 65025.)); gl_FragColor = vec4(e.x - e.y / 255., e.y - e.z / 255., e.z, 1.); return; }
+  if (sorte > 9.5) { vec2 m = abs(p.xz) - vec2(54., 21.); float a = clamp(.5 - (length(max(m, 0.)) + min(max(m.x, m.y), 0.) - 3.) / pixel, 0., 1.); gl_FragColor = vec4(vec3(.27, .31, .38) * mix(.45, 1., schatten(p, 2.6)), 1.) * a; return; }
+  if (sorte > 8.5) {
+    float f = 1., best = oval(lage(p, 0), vec3(5.4, 6.2, 7.3)), k = min(oval(lage(p, 1), vec3(4.7, 8.5, 7.)), oval(lage(p, 2), vec3(5.5, 9.4, 9.9))); if (k < best) { best = k; f = 2.; }
     for (int i = 0; i < ${KAPSELN}; i++) { k = kapsel(p, A[i], B[i], F[i]); if (k < best) { best = k; f = F[i]; } }
-    k = kopfform(p); if (k < best) { best = k; f = 3.; }
-    if (f > .5) c = hose;
-    if (f > 1.5) c = hemd;
+    vec3 q = lage(p, 3); k = min(oval(q - vec3(-.3, .9, 0.), vec3(5.5, 5.5, 4.6)), min(oval(q - vec3(1.3, -2.9, 0.), vec3(3.9, 3.7, 3.4)), length(q - vec3(5.2, -1.1, 0.)) - .75)); if (k < best) { best = k; f = 3.; }
+    if (f > .5) c = vec3(.12, .13, .17);
+    if (f > 1.5) c = vec3(.17, .4, .66);
     if (f > 2.5) {
-      vec3 q = lage(p, 3); c = haut; if (haar(q) < .12) c = vec3(.17, .11, .08);
+      c = vec3(.85, .63, .49); if (haar(q) < .12) c = vec3(.17, .11, .08);
       vec2 auge = vec2(q.y - .2, abs(q.z) - 1.9); if (q.x > 2.5 && length(auge * vec2(1.3, 1.)) < .55) c = vec3(.1, .08, .08);
       if (q.x > 2.5 && abs(q.y - 1.5) < .28 && abs(abs(q.z) - 1.9) < 1.) c = vec3(.2, .13, .1);
       if (q.x > 2.5 && abs(q.y + 4.1) < .2 && abs(q.z) < 1.3) c = vec3(.62, .36, .3);
     }
     if (f > 3.5) c = vec3(.86, .87, .9);
-    vec2 g = geraet(p);
-    if (g.x < best) c = g.y < .5 ? vec3(.62, .64, .68) : g.y < 1.5 ? vec3(.2, .21, .24) : g.y < 2.5 ? vec3(.44, .2, .19) : g.y < 3.5 ? vec3(.55, .42, .3) : vec3(.2, .62, .33);
-    float hell = max(dot(n, l), 0.) * mix(.35, 1., schatten(p + n * .6, l)); float himmel = .5 + .5 * n.y; float kante = pow(1. - max(dot(n, -tief), 0.), 3.);
-    farbe = vec4(pow(c * (.32 + .2 * himmel + .7 * hell) + kante * .09, vec3(.9)), 1.);
-  } else if (!da && deckung > 0.) farbe = mix(farbe, vec4(.25, .22, .22, 1.), deckung * .6);
-  gl_FragColor = farbe;
+  } else if (sorte < 6.) c = sorte < .5 ? vec3(.62, .64, .68) : sorte < 1.5 ? vec3(.2, .21, .24) : sorte < 2.5 ? vec3(.44, .2, .19) : sorte < 3.5 ? vec3(.55, .42, .3) : vec3(.2, .62, .33);
+  vec3 n = normalize(normale); float an = max(dot(n, licht), 0.);
+  float hell = an > 0. ? an * mix(.35, 1., schatten(p + n * .9, 1.4)) : 0.; float himmel = .5 + .5 * n.y; float kante = pow(1. - max(dot(n, -tief), 0.), 3.);
+  gl_FragColor = vec4(pow(c * (.32 + .2 * himmel + .7 * hell) + kante * .09, vec3(.9)), 1.);
 }`;
 
+/** Netze aller Teile. Jede Ecke hat [Teil, Lage auf der Achse, Richtung nach außen], der Rest entsteht beim Zeichnen aus der Haltung. */
+function netze() {
+  const ecken = []; const dreiecke = [];
+  const gitter = (teil, reihen, spalten, ecke) => {
+    const n = ecken.length / 5;
+    for (let i = 0; i < reihen; i++) for (let j = 0; j < spalten; j++) ecken.push(teil, ...ecke(i, j));
+    for (let i = 0; i < reihen - 1; i++) for (let j = 0; j < spalten - 1; j++) { const a = n + i * spalten + j; dreiecke.push(a, a + 1, a + spalten, a + 1, a + spalten + 1, a + spalten); }
+  };
+  const rund = (w, j, n) => { const a = j / n * 2 * Math.PI; return [Math.cos(w) * Math.cos(a), Math.cos(w) * Math.sin(a), Math.sin(w)]; };
+  for (let k = 0; k < KAPSELN; k++) gitter(k, 19, 19, (i, j) => i < 5 ? [0, ...rund((i / 5 - 1) * Math.PI / 2, j, 18)] : i > 13 ? [1, ...rund((i - 13) / 5 * Math.PI / 2, j, 18)] : [(i - 5) / 8, ...rund(0, j, 18)]);
+  const kugeln = { 22: 24, 23: 28, 24: 28, 25: 28, 26: 20, 27: 12, 28: 12, 29: 12, 30: 28 };
+  for (const [k, n] of Object.entries(kugeln)) gitter(Number(k), n / 2 + 1, n + 1, (i, j) => [0, ...rund((i / (n / 2) - 0.5) * Math.PI, j, n)]);
+  const koerperzahl = dreiecke.length;
+  // Stange: Deckel, gerundete Kante, Mantel, gerundete Kante, Deckel. Lage ±2 ist die Mitte des Deckels.
+  const profil = [[-2, -90], [-1, -90], [-1, -45], [-1, 0], [1, 0], [1, 45], [1, 90], [2, 90]];
+  for (let k = 0; k < STANGEN; k++) gitter(31 + k, 8, 29, (i, j) => { const [h, w] = profil[i]; const a = j / 28 * 2 * Math.PI; const c = Math.max(0.002, Math.cos(w * GRAD)); return [h, c * Math.cos(a), c * Math.sin(a), Math.sin(w * GRAD)]; });
+  const stangenzahl = (dreiecke.length - koerperzahl) / STANGEN;
+  // Polster und Kasten: eine Kugel, deren acht Viertel auseinandergezogen sind
+  for (let k = 0; k < POLSTERZAHL; k++) gitter(41 + k, 10, 17, (r, j) => { const i = Math.min(7, Math.max(0, r - 1)); if (r !== i + 1) return [r ? 9 : 8, 0, r ? 1 : -1, 0]; const s = j % 16; const viertel = Math.floor(s / 4); const a = (viertel + (s % 4) / 3) * Math.PI / 2; const oben = i > 3 ? 1 : 0; const w = ((i % 4) / 3 - 1 + oben) * Math.PI / 2; return [viertel + oben * 4, Math.cos(w) * Math.cos(a), Math.sin(w), Math.cos(w) * Math.sin(a)]; });
+  const polsterzahl = (dreiecke.length - koerperzahl - stangenzahl * STANGEN) / POLSTERZAHL;
+  gitter(43, 2, 2, (i, j) => [0, i ? 58 : -58, 0, j ? 25 : -25]);
+  return { ecken: new Float32Array(ecken), dreiecke: new Uint16Array(dreiecke), zahl: { koerper: koerperzahl, stange: stangenzahl, polster: polsterzahl } };
+}
+
 let gl; // null, wenn das Gerät kein WebGL kann
-let orte;
+let orte; let zahl; let licht; let karte; // licht zeichnet in die Karte, in der die Schatten stehen
 function bereit() {
   if (gl !== undefined) return gl;
-  const c = document.createElement('canvas'); gl = c.getContext('webgl', { alpha: true, antialias: false, preserveDrawingBuffer: true }) || null;
+  const c = document.createElement('canvas'); c.width = c.height = 16; gl = c.getContext('webgl', { alpha: true, antialias: true, preserveDrawingBuffer: true }) || null;
   if (!gl) return null;
   const prog = gl.createProgram();
   for (const [art, text] of [[gl.VERTEX_SHADER, ECKEN], [gl.FRAGMENT_SHADER, PUNKTE]]) { const s = gl.createShader(art); gl.shaderSource(s, text); gl.compileShader(s); gl.attachShader(prog, s); }
   gl.linkProgram(prog);
   if (!gl.getProgramParameter(prog, gl.LINK_STATUS)) { console.error('Figur:', gl.getProgramInfoLog(prog), gl.getAttachedShaders(prog).map((s) => gl.getShaderInfoLog(s)).join(' ')); gl = null; return null; }
-  gl.useProgram(prog); gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer()); gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 1, -1, -1, 1, 1, 1]), gl.STATIC_DRAW);
-  const p = gl.getAttribLocation(prog, 'p'); gl.enableVertexAttribArray(p); gl.vertexAttribPointer(p, 2, gl.FLOAT, false, 0, 0);
-  orte = Object.fromEntries(['A', 'B', 'F', 'M', 'X', 'rechts', 'hoch', 'tief', 'masse', 'S', 'T', 'K', 'L', 'stangen', 'polster', 'pixel', 'blickhoehe', 'versatz', 'kugel'].map((n) => [n, gl.getUniformLocation(prog, n)]));
+  gl.useProgram(prog); const netz = netze(); zahl = netz.zahl;
+  gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer()); gl.bufferData(gl.ARRAY_BUFFER, netz.ecken, gl.STATIC_DRAW);
+  gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, gl.createBuffer()); gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, netz.dreiecke, gl.STATIC_DRAW);
+  for (const [name, n, ab] of [['teil', 1, 0], ['h', 1, 4], ['n', 3, 8]]) { const o = gl.getAttribLocation(prog, name); gl.enableVertexAttribArray(o); gl.vertexAttribPointer(o, n, gl.FLOAT, false, 20, ab); }
+  orte = Object.fromEntries(['A', 'B', 'F', 'M', 'X', 'rechts', 'hoch', 'tief', 'licht', 'masse', 'S', 'T', 'K', 'L', 'pixel', 'blickhoehe', 'versatz', 'kugel', 'ausLicht'].map((n) => [n, gl.getUniformLocation(prog, n)]));
+  karte = gl.createTexture(); gl.bindTexture(gl.TEXTURE_2D, karte); gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, SCHATTEN, SCHATTEN, 0, gl.RGBA, gl.UNSIGNED_BYTE, null);
+  for (const [was, wert] of [[gl.TEXTURE_MIN_FILTER, gl.NEAREST], [gl.TEXTURE_MAG_FILTER, gl.NEAREST], [gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE], [gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE]]) gl.texParameteri(gl.TEXTURE_2D, was, wert);
+  licht = gl.createFramebuffer(); gl.bindFramebuffer(gl.FRAMEBUFFER, licht); gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, karte, 0);
+  const tiefe = gl.createRenderbuffer(); gl.bindRenderbuffer(gl.RENDERBUFFER, tiefe); gl.renderbufferStorage(gl.RENDERBUFFER, gl.DEPTH_COMPONENT16, SCHATTEN, SCHATTEN); gl.framebufferRenderbuffer(gl.FRAMEBUFFER, gl.DEPTH_ATTACHMENT, gl.RENDERBUFFER, tiefe);
+  gl.enable(gl.DEPTH_TEST); gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
   // Nach längerer Zeit im Hintergrund kann das Handy den Grafikspeicher leeren. Dann beim nächsten Bild neu anfangen.
   c.addEventListener('webglcontextlost', () => { gl = undefined; });
   return gl;
@@ -451,8 +500,9 @@ function zeichne(auftraege) {
     const { width: b, height: h } = a.ziel; if (y && y + h > 2048) { x += spalte; y = 0; spalte = 0; }
     a.x = x; a.y = y; y += h; spalte = Math.max(spalte, b); breite = Math.max(breite, x + b); hoehe = Math.max(hoehe, y);
   }
-  if (g.width < breite || g.height < hoehe) { g.width = Math.max(g.width, breite); g.height = Math.max(g.height, hoehe); }
-  for (const a of auftraege) { gl.viewport(a.x, g.height - a.y - a.ziel.height, a.ziel.width, a.ziel.height); male(a); }
+  if (g.width < breite || g.height < hoehe || g.width * g.height > breite * hoehe * 3) { g.width = breite; g.height = hoehe; }
+  gl.bindFramebuffer(gl.FRAMEBUFFER, null); gl.clearColor(0, 0, 0, 0); gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
+  for (const a of auftraege) male(a, [a.x, g.height - a.y - a.ziel.height, a.ziel.width, a.ziel.height]);
   for (const { ziel, x: links, y: oben } of auftraege) { const k = ziel.getContext('2d'); k.clearRect(0, 0, ziel.width, ziel.height); k.drawImage(g, links, oben, ziel.width, ziel.height, 0, 0, ziel.width, ziel.height); }
 }
 
@@ -479,7 +529,7 @@ function rahmenVon(f) {
   rahmen.set(f, e); return e;
 }
 
-function male({ ziel, f, t, anteil, sicht, nah }) {
+function male({ ziel, f, t, anteil, sicht, nah }, fenster) {
   const b = ziel.width; const h = ziel.height;
   const k = stand(f, t, anteil); const { teile, becken, brust, kopf, mitten } = k; const dazu = geraete(f, k); const stangen = dazu.filter((x) => x.s).map((x) => x.s); const polster = dazu.filter((x) => x.k).map((x) => x.k);
   const { rechts, tief, hoch, blickhoehe } = kamera(f, sicht); const passend = nah && rahmenVon(f);
@@ -491,8 +541,14 @@ function male({ ziel, f, t, anteil, sicht, nah }) {
   gl.uniform4f(orte.kugel, ...m, Math.max(...punkte.map((p) => Math.hypot(...plus(p, m, -1)))) + (stangen.length ? 11 : 8));
   gl.uniform2f(orte.masse, hoehe * b / h, hoehe); if (stangen.length) { gl.uniform4fv(orte.S, stangen.flatMap((x) => [...x[0], x[2]])); gl.uniform4fv(orte.T, stangen.flatMap((x) => [...x[1], x[3]])); }
   if (polster.length) { gl.uniform4fv(orte.K, polster.flatMap((x) => [...x[0], x[2]])); gl.uniform4fv(orte.L, polster.flatMap((x) => [...x[1], x[3]])); }
-  gl.uniform1f(orte.stangen, stangen.length); gl.uniform1f(orte.polster, polster.length); gl.uniform1f(orte.pixel, hoehe * 2 / h); gl.uniform1f(orte.blickhoehe, blickhoehe);
-  gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+  gl.uniform1f(orte.pixel, hoehe * 2 / h); gl.uniform1f(orte.blickhoehe, blickhoehe);
+  gl.uniform3fv(orte.licht, eins([rechts[0] * -0.5 - tief[0] * 0.6, 1 - tief[1] * 0.6, rechts[2] * -0.5 - tief[2] * 0.6]));
+  const dreiecke = (anzahl, ab) => { if (anzahl) gl.drawElements(gl.TRIANGLES, anzahl, gl.UNSIGNED_SHORT, ab * 2); }; const abPolster = zahl.koerper + zahl.stange * STANGEN;
+  const alles = () => { dreiecke(zahl.koerper + zahl.stange * stangen.length, 0); dreiecke(zahl.polster * polster.length, abPolster); };
+  // Erst von der Lampe aus, das ergibt die Schatten, dann aus der Sicht des Betrachters
+  gl.bindTexture(gl.TEXTURE_2D, null); gl.bindFramebuffer(gl.FRAMEBUFFER, licht); gl.viewport(0, 0, SCHATTEN, SCHATTEN); gl.clearColor(1, 1, 1, 1); gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT); gl.uniform1f(orte.ausLicht, 1); alles();
+  gl.bindFramebuffer(gl.FRAMEBUFFER, null); gl.bindTexture(gl.TEXTURE_2D, karte); gl.viewport(...fenster); gl.uniform1f(orte.ausLicht, 0); alles();
+  gl.enable(gl.BLEND); dreiecke(6, abPolster + zahl.polster * POLSTERZAHL); gl.disable(gl.BLEND);
 }
 
 export const hatFigur = (name) => Object.hasOwn(FIGUREN, name);
