@@ -2,7 +2,7 @@ import * as R from './regeln.js';
 import * as DB from './speicher.js';
 import * as I from './intervall.js';
 import * as A from './abgleich.js';
-import { figur } from './figuren.js';
+import { figur, figurenStarten } from './figuren.js';
 
 const VERSION = '1.7.0';
 const STANDARD = { ablagen: false, stange: 20, scheiben: [], khSprung: 2, baender: [], ton: true, lautlos: true, vibration: true, wach: true, design: 'dunkel', groesse: null, startgewicht: null, eiweiss: null, letzterExport: null };
@@ -185,10 +185,11 @@ function heute() {
   ${hinweise()}
   ${heuteFertig ? '<p class="leise">Du hast heute schon trainiert. Das ist die nächste Einheit.</p>' : ''}
   <h2>Übungen</h2><ul class="liste">${e.uebungen.map((u) => `<li><span>${esc(u.name)}</span><span class="rechts">${v[u.id].soll} × ${bereich(u.wdh)}</span></li>`).join('')}</ul>
-  <div class="duo"><button data-a="intervall">Intervalle<small>Ohne Geräte</small></button>${ernaehrungKurz()}</div>
   <h2>Diese Woche</h2>
   <div class="duo">${alle.map((x) => { const da = p.erledigt.includes(x); return `<button data-a="einheit" data-v="${x}" aria-pressed="${x === id}" ${da ? 'disabled' : ''}>${esc(einheitPlan(x).name)}<small class="${da ? 'gut' : ''}">${da ? '✓ erledigt' : x === R.naechsteEinheit(plan, p) ? 'als Nächstes' : 'offen'}</small></button>`; }).join('')}</div>
-  <button class="text" data-a="ueberspringen" data-v="${id}">${esc(e.name)} überspringen</button>`;
+  <button class="text" data-a="ueberspringen" data-v="${id}">${esc(e.name)} überspringen</button>
+  <h2>Ohne Geräte</h2>
+  <div class="duo">${I.EINHEITEN.map((x) => `<button data-a="ivEinheit" data-v="${x.id}">${esc(x.name)}<small>${ivMinuten(x)} min</small></button>`).join('')}<button data-a="intervall">Intervalle<small>Selbst einstellen</small></button></div>`;
 }
 
 function hinweise() {
@@ -615,13 +616,6 @@ function ernaehrungTageswerte(p) {
   return { kg, kcal: p.kcal ?? werte.kcal, eiweiss: p.eiweiss ?? werte.eiweiss };
 }
 
-function ernaehrungKurz() {
-  const p = einst().ernaehrung;
-  if (!p) return '<button data-a="ernaehrungOeffnen">Ernährung<small>Einrichten</small></button>';
-  const { kcal, eiweiss } = ernaehrungTageswerte(p);
-  return `<button data-a="ernaehrungOeffnen">Ernährung<small>${z(kcal, 0)} kcal</small><small>${z(eiweiss, 0)} g Eiweiß</small></button>`;
-}
-
 function ernaehrungAnsicht() {
   const p = einst().ernaehrung;
   if (!p) return '<h3>Ernährung</h3><p>Berechne einen Startwert für Kalorien und Eiweiß. Deine Angaben bleiben auf diesem Gerät.</p><button class="haupt" data-a="ernaehrungEdit">Ernährung einrichten</button>';
@@ -1030,7 +1024,6 @@ function ivEinstellen() {
   const c = ivConf(); const alle = [...I.UEBUNGEN, ...c.eigene];
   const stufe = (k, name, klein) => `<div class="stufe"><label for="iv-${k}">${name}<small>${klein}</small></label><button data-a="ivMinus" data-v="${k}" aria-label="${name} weniger">−</button><input id="iv-${k}" data-i="ivz" data-v="${k}" inputmode="numeric" autocomplete="off" value="${c[k]}"><button data-a="ivPlus" data-v="${k}" aria-label="${name} mehr">+</button></div>`;
   return `<header class="held"><button class="text zurueck" data-a="tab" data-v="heute">Zurück</button><h1>Intervalltraining</h1>${werte([['Runden', c.runden], ['Dauer', `${uhr(I.gesamt(I.abschnitte(c)))} min`]])}<button class="haupt" data-a="ivStart">Starten</button></header>
-  <h2>Fertige Einheiten</h2><ul class="liste">${I.EINHEITEN.map((x) => `<li><button class="eintrag" data-a="ivEinheit" data-v="${x.id}"><span>${esc(x.name)}<small class="leise">${x.aktiv} s Übung, ${x.pause} s Pause</small></span><span class="rechts">${ivMinuten(x)} min<i class="pfeil"></i></span></button></li>`).join('')}</ul>
   <h2>Aktiv / Pause in Sekunden</h2>
   ${waehler('ivVorlage', 'Sekunden Belastung und Pause', `${c.aktiv}-${c.pause}`, I.VORLAGEN.map(([a, p]) => [`${a}-${p}`, `${a} / ${p}`]))}
   <div class="paar">${stufe('aktiv', 'Aktiv', 's')}${stufe('pause', 'Pause', 's')}${stufe('runden', 'Runden', '')}${c.uebungen.length > 1 ? stufe('rundenpause', 'Rundenpause', 's') : ''}</div>
@@ -1042,8 +1035,8 @@ const ivMinuten = (c) => Math.round(I.gesamt(I.abschnitte(c)) / 60);
 const bewegt = () => !matchMedia('(prefers-reduced-motion: reduce)').matches;
 function ivEinheitAnsicht() {
   const c = I.EINHEITEN.find((x) => x.id === ansicht.ivEinheit);
-  return `<header class="held"><button class="text zurueck" data-a="intervall">Zurück</button><h1>${esc(c.name)}</h1>${werte([['Runden', c.runden], ['Übung / Pause', `${c.aktiv} / ${c.pause} s`], ['Dauer', `${ivMinuten(c)} min`]])}<button class="haupt" data-a="ivStart" data-v="${c.id}">Starten</button></header>
-  <h2>Übungen je Runde</h2><ul class="liste figuren">${c.uebungen.map((n) => `<li><span>${esc(n)}</span>${figur(n, bewegt())}</li>`).join('')}</ul>`;
+  return `<header class="held"><button class="text zurueck" data-a="tab" data-v="heute">Zurück</button><h1>${esc(c.name)}</h1>${werte([['Runden', c.runden], ['Übung / Pause', `${c.aktiv} / ${c.pause} s`], ['Dauer', `${ivMinuten(c)} min`]])}<button class="haupt" data-a="ivStart" data-v="${c.id}">Starten</button></header>
+  <h2>Übungen je Runde</h2><ul class="liste figuren">${c.uebungen.map((n) => `<li><span>${esc(n)}</span>${figur(n)}</li>`).join('')}</ul>`;
 }
 async function ivNeu() {
   const w = await frage('Eigene Übung', '<label class="feld"><span>Name</span><input id="ivn" maxlength="80"></label>', [['ja', 'Hinzufügen', 'haupt'], ['nein', 'Abbrechen']]);
@@ -1079,8 +1072,8 @@ function ivTakt() {
   setze('#ivuhr', uhr(st.rest));
   setze('#ivname', a.art === 'aktiv' ? a.name : a.name ? `Gleich: ${a.name}` : '');
   // In der Pause ist schon die nächste Übung zu sehen
-  const bild = $('#ivfigur'); if (bild.dataset.name !== a.name) { bild.dataset.name = a.name; bild.innerHTML = figur(a.name, bewegt()); }
-  const svg = bild.querySelector('svg'); if (svg && svg.animationsPaused() === Boolean(iv.seit)) { if (iv.seit) svg.unpauseAnimations(); else svg.pauseAnimations(); }
+  const bild = $('#ivfigur'); if (bild.dataset.name !== a.name) { bild.dataset.name = a.name; bild.innerHTML = figur(a.name); figurenStarten(bewegt()); }
+  const c = bild.querySelector('canvas'); if (c) c.dataset.halt = iv.seit ? '' : 'ja';
   setze('#ivdanach', a.art === 'aktiv' ? (naechster ? (naechster.name ? `Danach: ${naechster.name}` : '') : 'Letztes Intervall') : '');
   $('#ivfort').value = Math.round(ms / (I.gesamt(iv.teile) * 10));
   setze('#ivrest', `Noch ${uhr(Math.ceil(I.gesamt(iv.teile) - ms / 1000))} min`);
@@ -1137,7 +1130,7 @@ function zeige(oben = false) {
   if (t && ansicht.abschluss) h = abschlussAnsicht(t); else if (t) h = trainingAnsicht(t); else if (ansicht.kater) h = katerAnsicht(); else if (ansicht.danach) h = danachAnsicht(); else if (iv) h = ivLaufAnsicht(); else if (ansicht.ivFertig || ansicht.ivEintrag) h = ivEintragAnsicht(); else if (ansicht.ivEinheit) h = ivEinheitAnsicht(); else if (ansicht.intervall) h = ivEinstellen(); else h = { heute, verlauf, plan: planAnsicht, einst: einstAnsicht }[ansicht.tab]();
   const y = scrollY; $('#main').innerHTML = h; $('#nav').hidden = Boolean(iv);
   document.querySelectorAll('nav button').forEach((b) => { if (b.dataset.v === ansicht.tab) b.setAttribute('aria-current', 'page'); else b.removeAttribute('aria-current'); });
-  timerZeigen(); ivTakt(); randfarbe(); scrollTo(0, oben ? 0 : y); if (oben) $('#main').focus({ preventScroll: true });
+  timerZeigen(); ivTakt(); figurenStarten(bewegt()); randfarbe(); scrollTo(0, oben ? 0 : y); if (oben) $('#main').focus({ preventScroll: true });
 }
 
 const aktionen = {
@@ -1199,10 +1192,6 @@ const aktionen = {
   fotoExport() {
     const foto = fotos.find((x) => x.id === ansicht.foto);
     if (foto) return teile(`training-foto-${foto.tag}.jpg`, foto.blob, 'image/jpeg');
-  },
-  ernaehrungOeffnen() {
-    ansicht = { tab: 'verlauf', sub: 'ziele', zielMonate: 'ernaehrung' };
-    zeige(true);
   },
   zielMonate(v) { ansicht.zielMonate = v; zeige(); },
   zielNeu, zielTest, zielWeg, ernaehrungEdit, ernaehrungUebernehmen,

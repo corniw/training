@@ -43,7 +43,7 @@ Die App arbeitet auch ohne Internet und gleicht später ab. Ein laufendes Traini
 | `trainingsplan.json` | Plan mit Übungen, Sätzen und Richtwerten |
 | `regeln.js` | Programmablauf und Vorschläge |
 | `intervall.js` | Ablauf des Intervalltrainings und fertige Einheiten |
-| `figuren.js` | Gezeichnete Strichmännchen, die Übungen vormachen |
+| `figuren.js` | 3D-Figur, die Übungen vormacht, auf dem Gerät berechnet |
 | `abgleich.js`, `abgleich-skript.txt` | Abgleich mit der Google-Tabelle und das Skript dafür |
 | `speicher.js` | Speicherung auf dem Gerät |
 | `app.js`, `style.css`, `index.html` | Oberfläche |
