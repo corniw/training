@@ -83,19 +83,6 @@ export async function zielAendern(id, ziel) {
   return ziele;
 }
 
-export function fotosLesen() {
-  return new Promise((ok, nein) => {
-    const t = db.transaction('fotos');
-    const r = t.objectStore('fotos').getAll();
-    t.oncomplete = () => ok(r.result);
-    t.onabort = () => nein(t.error);
-    t.onerror = () => nein(t.error);
-  });
-}
-
-export const fotoSpeichern = (foto) => schreiben((t) => t.objectStore('fotos').add(foto), ['fotos']);
-export const fotoLoeschen = (id) => schreiben((t) => t.objectStore('fotos').delete(id), ['fotos']);
-
 export function zielVorlageLaden(vorlage) {
   return schreiben((t) => {
     const laden = t.objectStore('zustand');
