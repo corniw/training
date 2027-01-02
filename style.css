@@ -240,7 +240,11 @@ dialog .haupt { margin: 0; }
 .gewicht-legende span { display: inline-flex; align-items: center; gap: 8px; }
 .gewicht-legende i { width: 20px; border-top: 2px solid var(--akzent-text); }
 .gewicht-legende .soll { border-top: 2px dashed var(--leise); }
+.gewicht-legende .tag { width: 6px; height: 6px; border: 0; border-radius: 50%; background: var(--leise); }
 .diagramm { display: block; width: 100%; height: auto; margin: 12px 0; }
+.zeitraum { margin: 16px 0 0; background: var(--bg); }
+.zeitraum button { padding-inline: 2px; font-size: .875rem; }
+.zeitraum + .diagramm .tag { opacity: 1; }
 .diagramm text { fill: var(--leise); font-size: 12px; }
 .diagramm .gitter { stroke: var(--linie); stroke-width: 1; }
 .diagramm .linie { fill: none; stroke: var(--akzent-text); stroke-width: 2.5; stroke-linejoin: round; }

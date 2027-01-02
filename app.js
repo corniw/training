@@ -449,13 +449,15 @@ function vTrainings() {
   ${f.length ? `<ul class="liste">${f.slice(0, ansicht.alle ? undefined : 20).map((t) => `<li><button class="eintrag" data-a="ansehen" data-v="${esc(t.id)}"><span>${esc(t.einheitName)}<small class="leise">${esc(datum(t.start))}</small></span><span class="rechts">${t.status === 'intervall' ? `${minuten(t.ende - t.start)} min` : `Woche ${t.woche}`}<i class="pfeil"></i></span></button></li>`).join('')}</ul>${f.length > 20 && !ansicht.alle ? '<button data-a="alle">Alle zeigen</button>' : ''}` : '<p class="leise">Nach dem ersten Training siehst du es hier.</p>'}`;
 }
 
-function diagramm(linie, punkte = [], einheit = 'kg', soll = []) {
+function diagramm(linie, punkte = [], einheit = 'kg', soll = [], fenster = null) {
   const alle = [...linie, ...punkte, ...soll]; const B = 380, H = 220, L = 42, Rr = 14, O = 14, U = 30;
   const xs = alle.map((p) => p.x), ys = alle.map((p) => p.y); let x0 = Math.min(...xs), x1 = Math.max(...xs), y0 = Math.min(...ys), y1 = Math.max(...ys);
-  if (x0 === x1) { x0 -= TAG; x1 += TAG; } const rand = Math.max((y1 - y0) * 0.12, y1 * 0.01, 0.5); y0 -= rand; y1 += rand;
+  if (x0 === x1) { x0 -= TAG; x1 += TAG; } let stufen = [0, 1, 2, 3]; const eng = fenster && linie.length > 14;
+  if (fenster) { ({ x0, x1 } = fenster); const a = R.achse(y0, y1); y0 = a[0]; y1 = a.at(-1); stufen = a.map((y) => (y - y0) / (y1 - y0) * 3); }
+  else { const rand = Math.max((y1 - y0) * 0.12, y1 * 0.01, 0.5); y0 -= rand; y1 += rand; }
   const X = (x) => L + (x - x0) / (x1 - x0) * (B - L - Rr), Y = (y) => H - U - (y - y0) / (y1 - y0) * (H - O - U);
   const beschreibung = soll.length ? 'Gewichtsverlauf mit Ist-Werten und geplantem Soll-Gewicht' : `Verlauf von ${z(linie[0]?.y, 1)} bis ${z(linie.at(-1)?.y, 1)} ${einheit}`;
-  return `<svg class="diagramm" viewBox="0 0 ${B} ${H}" role="img" aria-label="${beschreibung}">${[0, 1, 2, 3].map((i) => { const y = y0 + (y1 - y0) * i / 3; return `<line class="gitter" x1="${L}" x2="${B - Rr}" y1="${Y(y)}" y2="${Y(y)}"/><text x="${L - 6}" y="${Y(y) + 4}" text-anchor="end">${z(y, 1)}</text>`; }).join('')}<text x="${L}" y="${H - 8}">${esc(datum(Math.min(...xs), { day: 'numeric', month: 'short' }))}</text><text x="${B - Rr}" y="${H - 8}" text-anchor="end">${esc(datum(Math.max(...xs), { day: 'numeric', month: 'short' }))}</text>${soll.length ? `<polyline class="soll-linie" points="${soll.map((p) => `${X(p.x)},${Y(p.y)}`).join(' ')}"/>${soll.map((p) => `<circle class="soll-punkt" cx="${X(p.x)}" cy="${Y(p.y)}" r="3"><title>${esc(datum(p.x))}: Soll ${z(p.y, 1)} kg</title></circle>`).join('')}` : ''}${punkte.map((p) => `<circle class="tag" cx="${X(p.x)}" cy="${Y(p.y)}" r="3"/>`).join('')}<polyline class="linie" points="${linie.map((p) => `${X(p.x)},${Y(p.y)}`).join(' ')}"/>${linie.map((p) => `<circle class="punkt" cx="${X(p.x)}" cy="${Y(p.y)}" r="4.5"><title>${esc(datum(p.x))}: ${z(p.y, 1)} ${einheit}</title></circle>`).join('')}</svg>`;
+  return `<svg class="diagramm" viewBox="0 0 ${B} ${H}" role="img" aria-label="${beschreibung}">${stufen.map((i) => { const y = y0 + (y1 - y0) * i / 3; return `<line class="gitter" x1="${L}" x2="${B - Rr}" y1="${Y(y)}" y2="${Y(y)}"/><text x="${L - 6}" y="${Y(y) + 4}" text-anchor="end">${z(y, 1)}</text>`; }).join('')}<text x="${L}" y="${H - 8}">${esc(datum(fenster ? x0 : Math.min(...xs), { day: 'numeric', month: 'short' }))}</text><text x="${B - Rr}" y="${H - 8}" text-anchor="end">${esc(datum(fenster ? x1 : Math.max(...xs), { day: 'numeric', month: 'short' }))}</text>${soll.length ? `<polyline class="soll-linie" points="${soll.map((p) => `${X(p.x)},${Y(p.y)}`).join(' ')}"/>${soll.filter((p) => !p.rand).map((p) => `<circle class="soll-punkt" cx="${X(p.x)}" cy="${Y(p.y)}" r="3"><title>${esc(datum(p.x))}: Soll ${z(p.y, 1)} kg</title></circle>`).join('')}` : ''}${punkte.map((p) => `<circle class="tag" cx="${X(p.x)}" cy="${Y(p.y)}" r="${eng ? 1.75 : 3}"/>`).join('')}<polyline class="linie" points="${linie.map((p) => `${X(p.x)},${Y(p.y)}`).join(' ')}"/>${linie.filter((p) => !p.rand).map((p) => `<circle class="punkt" cx="${X(p.x)}" cy="${Y(p.y)}" r="${eng ? 2.5 : 4.5}"><title>${esc(datum(p.x))}: ${z(p.y, 1)} ${einheit}</title></circle>`).join('')}</svg>`;
 }
 function vKraft() {
   const f = fertige().reverse(); const namen = new Map(); f.forEach((t) => t.uebungen.forEach((u) => { if (R.arbeitssaetze(u).length) namen.set(u.id, u.name); }));
@@ -488,6 +490,16 @@ function vSaetze() {
   <div class="tabelle"><table><thead><tr><th>Muskel</th><th>Plan</th><th>Gemacht</th><th>Min.</th><th>Max.</th></tr></thead><tbody>${muskeln.map((m) => { const r = plan.richtwerte_wochensaetze[m]; const g = ts.flatMap((t) => t.uebungen).filter((u) => u.muskel === m).reduce((n, u) => n + R.arbeitssaetze(u).length, 0); return `<tr><td>${esc(m)}</td><td>${geplant.filter((u) => u.muskel === m).reduce((n, u) => n + u.saetze, 0)}</td><td><b>${g}</b></td><td>${r?.minimum ?? ''}</td><td>${r?.maximum_bei_2_einheiten ?? ''}</td></tr>`; }).join('')}</tbody></table></div>
   <p class="klein leise">Min. und Max. sind Richtwerte von RP Strength für mittlere bis erfahrene Sportler. In Block 1 und in Erholungswochen liegst du absichtlich darunter.</p>`;
 }
+let zeitraum = 'monat';
+/** Gewichtsdiagramm mit wählbarem Zeitraum. Die Höhe richtet sich nur nach dem, was gerade zu sehen ist. */
+function gewichtDiagramm(ist, tage, soll, laeuft) {
+  const jetzt = +new Date(); const alle = [...ist, ...tage, ...soll].map((p) => p.x);
+  const f = R.zeitfenster(zeitraum, Math.min(...alle), Math.max(...alle), laeuft || !tage.length ? Math.min(jetzt, Math.max(...alle)) : Math.max(...tage.map((p) => p.x)));
+  const [a, b, c] = [ist, tage, soll].map((l, i) => R.zuschneiden(l, f.x0, f.x1, i !== 1));
+  return `<div class="wahl zeitraum" role="group" aria-label="Zeitraum">${[['monat', '1 Monat'], ['quartal', '3 Monate'], ['alles', laeuft ? 'Bis Ziel' : 'Alles']].map(([v, t]) => `<button data-a="zeitraum" data-v="${v}" aria-pressed="${zeitraum === v}">${t}</button>`).join('')}</div>
+    ${diagramm(a, b, 'kg', c, f)}`;
+}
+
 function vKoerper() {
   const g = [...S.gewichte].sort((a, b) => b.datum.localeCompare(a.datum));
   const heuteTag = R.isoTag(new Date());
@@ -503,8 +515,8 @@ function vKoerper() {
     <label class="feld" id="gdFeld" hidden><span>Datum</span><input type="date" id="gd" value="${heuteTag}" max="${heuteTag}"></label>
     <div class="eintragen"><input id="gk" inputmode="decimal" autocomplete="off" placeholder="Gewicht in kg" aria-label="Gewicht in kg"><button class="haupt" data-a="gewicht">Speichern</button></div>
     <button class="text" data-a="anderesDatum">Anderes Datum</button>
-    ${g.length || sollLinie.length ? `${diagramm(ist, g.map((x) => ({ x: mittag(x.datum), y: x.kg })), 'kg', sollLinie)}
-    <div class="gewicht-legende klein"><span><i></i>Wochenmittel</span>${sollLinie.length ? '<span><i class="soll"></i>Weg zum Ziel</span>' : ''}</div>
+    ${g.length || sollLinie.length ? `${gewichtDiagramm(ist, g.map((x) => ({ x: mittag(x.datum), y: x.kg })), sollLinie, soll.heute != null)}
+    <div class="gewicht-legende klein">${g.length ? '<span><i class="tag"></i>Gewogen</span>' : ''}<span><i></i>Wochenmittel</span>${sollLinie.length ? '<span><i class="soll"></i>Weg zum Ziel</span>' : ''}</div>
     ${stand || soll.heute != null ? werte([stand && ['Letztes Wochenmittel', `${z(stand.kg, 1)} kg`], soll.heute != null && ['Soll heute', `${z(soll.heute, 1)} kg`]]) : ''}
     <p class="klein leise">${tr ? `Trend <b>${tr.kg > 0 ? '+' : ''}${z(tr.kg, 1)} kg pro Woche</b> (${z(tr.prozent, 1)} %)` : 'Für einen Trend braucht es zwei Wochen mit je mindestens drei Messungen.'}</p>` : '<p class="klein leise">Wieg dich morgens. Aus mehreren Messungen wird ein Wochenmittel.</p>'}</div>
   ${g.length ? `<h2>Einträge</h2><ul class="liste">${g.slice(0, 40).map((x) => `<li><span>${esc(datum(mittag(x.datum)))}</span><span class="rechts">${z(x.kg, 1)} kg</span><button class="weg" data-a="gweg" data-v="${esc(x.datum)}" aria-label="Eintrag vom ${esc(datum(mittag(x.datum)))} löschen">×</button></li>`).join('')}</ul>` : ''}`;
@@ -1124,6 +1136,7 @@ const aktionen = {
   async schmerz() { const t = aktuell(); const u = t.uebungen[offen]; u.schmerz = !u.schmerz; delete u.entwurf; await speichereTraining(t); zeige(); },
   beenden, async zurueck() { ansicht.abschluss = false; const t = aktuell(); t.ende = null; await speichereTraining(t); zeige(true); }, speichern: abschliessen,
   async leistung(v, k) { const t = aktuell(); t.leistungManuell = { ...t.leistungManuell, [k]: v }; await speichereTraining(t); zeige(); },
+  zeitraum(v) { zeitraum = v; zeige(); },
   sub(v) { ansicht = { tab: 'verlauf', sub: v }; zeige(); }, alle() { ansicht.alle = true; zeige(); },
   monat(v) { const m = ansicht.monat ? new Date(`${ansicht.monat}-01T12:00:00`) : new Date(new Date().getFullYear(), new Date().getMonth(), 1, 12); m.setMonth(m.getMonth() + Number(v)); ansicht.monat = R.isoTag(m).slice(0, 7); zeige(); },
   ansehen(v) { const t = S.trainings.find((x) => x.id === v); if (t.status !== 'intervall') return oeffneTraining(t, true); ansicht = { tab: 'verlauf', ivEintrag: v }; zeige(true); },

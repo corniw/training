@@ -684,3 +684,35 @@ export function csv(trainings, baender) {
   for (const t of trainings.filter((x) => x.status === 'fertig').sort(nachZeit)) for (const u of t.uebungen) u.saetze.forEach((s, i) => z.push([isoTag(new Date(t.start)), t.woche, t.einheitName, u.name, u.muskel, i + 1, s.warm ? 'ja' : 'nein', s.kg, baender.find((b) => b.id === s.band)?.name ?? s.band, s.wdh, s.res, i ? '' : u.notiz]));
   return '\ufeff' + z.map((r) => r.map(f).join(';')).join('\r\n');
 }
+
+// ---------- Gewichtsdiagramm ----------
+
+const TAG_MS = 864e5;
+/** Gezeigter Zeitraum. Am Anfang beginnt er mit dem ersten Wert, später läuft er mit und lässt rechts etwas Platz nach vorn. */
+export function zeitfenster(art, erster, letzter, bezug) {
+  const tage = { monat: 30, quartal: 91 }[art];
+  if (!tage) return erster === letzter ? { x0: erster - TAG_MS, x1: letzter + TAG_MS } : { x0: erster, x1: letzter };
+  const x0 = Math.max(erster, bezug - tage * 0.87 * TAG_MS);
+  return { x0, x1: x0 + tage * TAG_MS };
+}
+
+/** Punkte im Zeitraum. Bei einer Linie kommen die Schnittstellen am Rand dazu, damit sie nicht abreißt. */
+export function zuschneiden(punkte, x0, x1, linie) {
+  const aus = [];
+  punkte.forEach((p, i) => {
+    const q = punkte[i - 1];
+    if (linie && q) for (const x of [x0, x1]) if (q.x < x && p.x > x) aus.push({ x, y: q.y + (p.y - q.y) * (x - q.x) / (p.x - q.x), rand: true });
+    if (p.x >= x0 && p.x <= x1) aus.push(p);
+  });
+  return aus;
+}
+
+/** Glatte Werte für die senkrechte Achse, höchstens sieben. */
+export function achse(y0, y1) {
+  const luft = Math.max((y1 - y0) * 0.06, 0.2);
+  for (const s of [0.5, 1, 2, 5, 10, 20, 50]) {
+    const a = Math.floor((y0 - luft) / s); const b = Math.ceil((y1 + luft) / s);
+    if (b - a <= 6) return Array.from({ length: b - a + 1 }, (_, i) => (a + i) * s);
+  }
+  return [y0 - luft, y1 + luft];
+}
