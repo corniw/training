@@ -11,8 +11,8 @@ export const EINHEITEN = [
   {
     id: 'hiit', name: 'HIIT Ganzkörper', aktiv: 40, pause: 20, runden: 2, rundenpause: 20,
     uebungen: [
-      'Locker laufen, Arme öffnen und schließen', 'Burpees', 'Schattenboxen', 'Skater-Ausfallschritte', 'Kniebeugen, links und rechts verlagern',
-      'Gehen in der Hocke', 'Enge Liegestütze', 'Arme vorn öffnen und schließen', 'Arme seitlich heben und senken', 'Bauchlage, Beine im Wechsel heben',
+      'Einlaufen und aufwärmen', 'Burpees', 'Schattenboxen', 'Skater-Ausfallschritte', 'Kniebeugen, links und rechts verlagern',
+      'Gehen in der Hocke', 'Enge Liegestütze', 'Arme vorn öffnen und schließen', 'Arme seitlich heben und senken', 'Bauchlage, Arm und Bein im Wechsel heben',
       'Bauchlage, Arme nach vorn und hinten', 'Rückenlage, Hand zum anderen Fuß', 'Klappmesser mit angezogenen Knien', 'Bergsteiger', 'Stütz mit weit gestreckten Armen',
     ],
   },

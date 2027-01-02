@@ -1,161 +1,313 @@
-// Eine 3D-Figur, die eine Übung vormacht. Sie wird auf dem Gerät berechnet, es gibt keine Bilder, Videos oder fremden Bibliotheken.
+// Eine 3D-Figur, die Übungen vormacht. Sie wird auf dem Gerät berechnet, es gibt keine Bilder, Videos oder fremden Bibliotheken.
 //
-// Von der Seite: [Hüfte x, y, Neigung des Oberkörpers in Grad, Hand 1 x, y, Hand 2 x, y, Fuß 1 x, y, Fuß 2 x, y].
-// Von vorn (vorn: true): [Hüfte seitlich, y, vor, Neigung seitlich, nach vorn, dann Hand 1, Hand 2, Fuß 1, Fuß 2 je seitlich, y, vor].
-// Ellbogen und Knie ergeben sich daraus. Der Boden liegt bei y = 84.
-// fuss: 0 flach am Boden, 1 im rechten Winkel zum Unterschenkel, 2 gestreckt.
+// Achsen: x nach vorn, y nach oben, z zur Seite. Der Boden liegt bei y = 0, die Figur ist etwa 88 groß.
+// Seite 1 (Arm, Bein) liegt bei +z, Seite 2 bei -z. Jede Übung ist eine Funktion der Zeit: 0 ist der Anfang, 1 das Ende eines Durchlaufs.
 
-const RUMPF = 24; const ARM = 12; const BEIN = 17.1; const BODEN = 84; const SCHULTER = 7.5; const HUEFTE = 4.2;
-// Auf welche Seite sich Arm 1, Arm 2, Bein 1 und Bein 2 beugen
-const SEITE = [1, 1, -1, -1]; const RUECKENLAGE = [-1, -1, 1, 1]; const BAUCHLAGE = [-1, -1, -1, -1];
+const OBERARM = 15; const UNTERARM = 13; const SCHENKEL = 21; const SCHIENE = 20.5; const SCHULTER = 9.2; const HUEFTE = 4.7;
+const FERSE = 4.1; // Höhe des Knöchels, wenn der Fuß flach steht
+const HAND = 2.2; // Höhe des Handgelenks, wenn die Hand am Boden liegt
+const GRAD = Math.PI / 180;
 
-const STAND = [60, 48, 0, 63, 47, 61, 47, 60, 82, 60, 82];
-const STUETZ = [53, 65, 75, 76, 82, 76, 82, 16, 82, 16, 82];
-const STUETZ_TIEF = [53, 74, 86, 76, 82, 76, 82, 16, 82, 16, 82];
-const HOCKE = [52, 66, 55, 73, 80, 73, 80, 54, 82, 54, 82];
-const RUECKEN = [54, 78, 90, 100, 77, 100, 77, 16, 79, 16, 79];
-
-// dauer: Sekunden für einen ganzen Durchlauf
-const FIGUREN = {
-  'Locker laufen, Arme öffnen und schließen': { dauer: 1.6, vorn: true, gestreckt: true, haltungen: [[60, 48, 0, 0, 4, 28, 25, 2, 92, 25, 2, 55, 82, 0, 65, 72, -9], [60, 47, 0, 0, 4, 57, 27, 24, 63, 27, 24, 55, 72, -9, 65, 82, 0]] },
-  'Burpees': { fuss: [0, 0, 1, 1, 1, 0, 0], dauer: 4, haltungen: [STAND, HOCKE, STUETZ, STUETZ_TIEF, STUETZ, HOCKE, [60, 42, 0, 64, -3, 61, -3, 60, 76, 60, 76]] },
-  'Schattenboxen': { dauer: 1.2, haltungen: [[60, 51, 6, 88, 27, 71, 30, 48, 82, 70, 82], [60, 51, 2, 71, 30, 70, 32, 48, 82, 70, 82], [61, 51, 10, 71, 30, 90, 27, 48, 82, 70, 82], [60, 51, 2, 71, 30, 70, 32, 48, 82, 70, 82]] },
-  'Skater-Ausfallschritte': { dauer: 2.2, vorn: true, haltungen: [[43, 59, -4, 8, 28, 34, 46, -12, 54, 54, 18, 38, 82, 3, 27, 80, -16], [60, 51, -2, 0, 14, 46, 44, 2, 74, 44, 2, 52, 82, 0, 68, 82, 0], [77, 59, -4, -8, 28, 66, 54, 18, 86, 46, -12, 93, 80, -16, 82, 82, 3], [60, 51, -2, 0, 14, 46, 44, 2, 74, 44, 2, 52, 82, 0, 68, 82, 0]] },
-  'Kniebeugen, links und rechts verlagern': { dauer: 3, vorn: true, haltungen: [[60, 54, -3, 0, 12, 57, 35, 17, 63, 35, 17, 41, 82, 0, 79, 82, 0], [50, 64, -11, 0, 34, 48, 46, 18, 54, 46, 18, 41, 82, 0, 79, 82, 0], [60, 54, -3, 0, 12, 57, 35, 17, 63, 35, 17, 41, 82, 0, 79, 82, 0], [70, 64, -11, 0, 34, 66, 46, 18, 72, 46, 18, 41, 82, 0, 79, 82, 0]] },
-  'Gehen in der Hocke': { dauer: 3, haltungen: [[50, 65, 32, 74, 50, 73, 51, 62, 82, 42, 82], [56, 63, 32, 80, 48, 79, 49, 62, 82, 58, 75], [64, 65, 32, 88, 50, 87, 51, 62, 82, 76, 82], [56, 63, 32, 80, 48, 79, 49, 62, 82, 58, 75]] },
-  'Enge Liegestütze': { fuss: 1, dauer: 2.2, haltungen: [STUETZ, STUETZ_TIEF] },
-  'Arme vorn öffnen und schließen': { dauer: 1.3, vorn: true, gestreckt: true, haltungen: [[60, 48, 0, 0, 2, 28, 25, 0, 92, 25, 0, 54, 82, 0, 66, 82, 0], [60, 48, 0, 0, 2, 57, 26, 24, 63, 26, 24, 54, 82, 0, 66, 82, 0]] },
-  'Arme seitlich heben und senken': { dauer: 1.1, vorn: true, gestreckt: true, haltungen: [[60, 48, 0, 0, 2, 31, 14, 2, 89, 14, 2, 54, 82, 0, 66, 82, 0], [60, 48, 0, 0, 2, 42, 44, 3, 78, 44, 3, 54, 82, 0, 66, 82, 0]] },
-  'Bauchlage, Beine im Wechsel heben': { fuss: 2, dauer: 1.8, beugung: BAUCHLAGE, haltungen: [[54, 78, 84, 100, 79, 100, 79, 18, 64, 16, 80], [54, 78, 84, 100, 79, 100, 79, 16, 80, 18, 64]] },
-  'Bauchlage, Arme nach vorn und hinten': { handbreite: 16, fuss: 2, dauer: 2.2, beugung: BAUCHLAGE, haltungen: [[54, 78, 76, 101, 69, 101, 69, 20, 78, 20, 78], [54, 78, 72, 56, 66, 56, 66, 16, 78, 16, 78]] },
-  'Rückenlage, Hand zum anderen Fuß': { fuss: 1, dauer: 3, beugung: RUECKENLAGE, haltungen: [RUECKEN, [54, 78, 58, 97, 64, 53, 54, 40, 45, 16, 78], RUECKEN, [54, 78, 58, 53, 54, 97, 64, 16, 78, 40, 45]] },
-  'Klappmesser mit angezogenen Knien': { fuss: 1, dauer: 2.4, beugung: RUECKENLAGE, haltungen: [[54, 78, 88, 100, 74, 100, 74, 16, 73, 16, 73], [54, 78, 32, 44, 62, 44, 62, 32, 70, 32, 70]] },
-  'Bergsteiger': { fuss: 1, dauer: 1, haltungen: [[53, 62, 78, 76, 82, 76, 82, 15, 84, 60, 78], [53, 62, 78, 76, 82, 76, 82, 60, 78, 15, 84]] },
-  'Stütz mit weit gestreckten Armen': { fuss: 1, dauer: 3, haltungen: [[48, 69, 80, 91, 80, 91, 80, 9, 82, 9, 82], [48, 71, 82, 91, 80, 91, 80, 9, 82, 9, 82]] },
-  'Kniebeugen': { dauer: 2.6, haltungen: [[60, 48, 2, 84, 27, 84, 27, 60, 82, 60, 82], [47, 68, 36, 84, 46, 84, 46, 60, 82, 60, 82]] },
-  'Liegestütze': { handbreite: 13, fuss: 1, dauer: 2.4, haltungen: [STUETZ, STUETZ_TIEF] },
-  'Ausfallschritte im Wechsel': { dauer: 4, haltungen: [STAND, [60, 62, 0, 62, 61, 60, 61, 77, 82, 36, 80], STAND, [60, 62, 0, 62, 61, 60, 61, 36, 80, 77, 82]] },
-  'Beckenheben': { dauer: 2.4, beugung: RUECKENLAGE, haltungen: [[54, 78, 90, 52, 81, 52, 81, 36, 82, 36, 82], [56, 65, 118, 52, 81, 52, 81, 36, 82, 36, 82]] },
-  'Unterarmstütz': { fuss: 1, dauer: 3, haltungen: [[52, 70, 83, 88, 81, 88, 81, 13, 82, 13, 82], [52, 71, 84, 88, 81, 88, 81, 13, 82, 13, 82]] },
-  'Hampelmänner': { dauer: 1.2, vorn: true, gestreckt: true, haltungen: [[60, 48, 0, 0, 2, 47, 46, 2, 73, 46, 2, 56, 82, 0, 64, 82, 0], [60, 46, 0, 0, 2, 28, 24, 2, 92, 24, 2, 49, 80, 0, 71, 80, 0], [60, 51, 0, 0, 2, 48, 2, 2, 72, 2, 2, 43, 82, 0, 77, 82, 0], [60, 46, 0, 0, 2, 28, 24, 2, 92, 24, 2, 49, 80, 0, 71, 80, 0]] },
-  'Rückenstrecker in Bauchlage': { fuss: 2, dauer: 2.6, beugung: BAUCHLAGE, haltungen: [[54, 78, 88, 101, 79, 101, 79, 16, 80, 16, 80], [54, 78, 68, 98, 60, 98, 60, 16, 68, 16, 68]] },
-  'Trizepsstütz am Stuhl': { dauer: 2.2, stuhl: true, haltungen: [[52, 58, 0, 45, 58, 45, 58, 78, 80, 78, 80], [53, 70, 0, 45, 58, 45, 58, 78, 80, 78, 80]] },
-  'Kniehebelauf': { dauer: 0.9, haltungen: [[60, 48, 3, 72, 32, 52, 44, 60, 82, 68, 63], [60, 48, 3, 52, 44, 72, 32, 68, 63, 60, 82]] },
-  'Fahrrad-Crunches': { fuss: 1, dauer: 1.6, beugung: RUECKENLAGE, haltungen: [[54, 78, 62, 86, 60, 86, 60, 36, 62, 20, 74], [54, 78, 62, 86, 60, 86, 60, 20, 74, 36, 62]] },
-};
-
-// ---------- Skelett ----------
+// ---------- Rechnen ----------
 
 const plus = (a, b, n = 1) => [a[0] + b[0] * n, a[1] + b[1] * n, a[2] + b[2] * n];
 const mal = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
 const kreuz = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
 const eins = (a) => { const l = Math.hypot(...a) || 1; return a.map((n) => n / l); };
-const misch = (a, b, t) => a.map((n, i) => n + (b[i] - n) * t);
+const misch = (a, b, t) => typeof a === 'number' ? a + (b - a) * t : a.map((n, i) => n + (b[i] - n) * t);
+const weich = (t) => { const x = Math.min(1, Math.max(0, t)); return x * x * (3 - 2 * x); };
+const welle = (p) => (1 - Math.cos(2 * Math.PI * p)) / 2; // 0, dann 1 in der Mitte, dann wieder 0
+const rest = (p) => ((p % 1) + 1) % 1;
+
+/** Verlauf durch Stützpunkte [[Zeit, Wert], ...], am Ende wieder wie am Anfang. Schwingt nicht über und steht still, wo sich nichts ändert. */
+function weg(p, punkte) {
+  const n = punkte.length; const t = rest(p);
+  const zeit = (i) => punkte[((i % n) + n) % n][0] + Math.floor(i / n); const wert = (i, k) => { const w = punkte[((i % n) + n) % n][1]; return typeof w === 'number' ? w : w[k]; };
+  let i = n - 1; while (i >= 0 && punkte[i][0] > t) i--;
+  const spanne = zeit(i + 1) - zeit(i); const x = (t - zeit(i)) / spanne;
+  const steigung = (j, k) => {
+    const a = (wert(j, k) - wert(j - 1, k)) / (zeit(j) - zeit(j - 1)); const b = (wert(j + 1, k) - wert(j, k)) / (zeit(j + 1) - zeit(j));
+    return a * b <= 0 ? 0 : 2 * a * b / (a + b);
+  };
+  const eine = (k) => {
+    const a = wert(i, k); const b = wert(i + 1, k); const x2 = x * x; const x3 = x2 * x;
+    return a * (2 * x3 - 3 * x2 + 1) + b * (3 * x2 - 2 * x3) + steigung(i, k) * spanne * (x3 - 2 * x2 + x) + steigung(i + 1, k) * spanne * (x3 - x2);
+  };
+  return typeof punkte[0][1] === 'number' ? eine(0) : punkte[0][1].map((_, k) => eine(k));
+}
+
+// ---------- Bewegungen ----------
+//
+// Eine Haltung enthält:
+//   h Hüfte [x, y, z], v Neigung nach vorn in Grad (90 Bauchlage, -90 Rückenlage), b Krümmung des Rückens, s Neigung zur Seite, d Drehung der Schultern, g Drehung der Hüfte
+//   a1, a2 Arme: entweder Winkel { vor, seit, beuge, innen } im Schultergelenk und Ellbogen oder { hand: [x, y, z], pol } für eine feste Stelle im Raum
+//   f1, f2 Knöchel [x, y, z], fuss 0 flach, 1 auf den Zehen, 2 gestreckt. Ohne Angabe rollt der Fuß beim Anheben ab.
+
+const spiegel = ([x, y, z]) => [x, y, -z];
+const beide = (arm) => ({ a1: arm, a2: arm.hand ? { ...arm, hand: spiegel(arm.hand) } : arm });
+const AM_BODEN = { flach: 1 };
+
+/** Laufen auf der Stelle. ziel ist die Stelle, zu der das Schwungbein den Knöchel hebt. */
+function lauf(p, ziel = [-8, 15], feder = 1.3) {
+  const bein = (q, z) => { const t = rest(q); const s = t < 0.52 ? 0 : Math.sin(Math.PI * (t - 0.52) / 0.48) ** 1.4; return [ziel[0] * s, FERSE + (ziel[1] - FERSE) * s, z]; };
+  return { h: [0, 43.6 + feder * Math.cos(4 * Math.PI * (p + 0.02)), 0], v: 4, f1: bein(p, 4.6), f2: bein(p + 0.5, -4.6), d: 7 * Math.sin(2 * Math.PI * p) };
+}
+/** Arme schwingen gegengleich zu den Beinen. */
+const schwung = (p, weite = 28, beuge = 92) => { const arm = (q) => ({ vor: 2 + weite * Math.sin(2 * Math.PI * q), seit: 9, beuge, innen: 14 }); return { a1: arm(p + 0.02), a2: arm(p + 0.52) }; };
+
+const KNIE_HOCH = [17, 25]; const FERSEN = [-17, 34];
+const armkreis = (p) => { const t = rest(p); return t < 0.5 ? { vor: 4, seit: 176 - 166 * weich(t * 2), beuge: 5, innen: 0 } : { vor: 4 + 172 * weich(t * 2 - 1), seit: 10 - 14 * Math.sin(Math.PI * (t * 2 - 1)), beuge: 5 + 12 * Math.sin(Math.PI * (t * 2 - 1)), innen: 0 }; };
+const armOeffnen = (p) => ({ vor: 88, seit: -14 + 112 * welle(p), beuge: 14 - 8 * welle(p), innen: 20 });
+const armSeitlich = (p) => ({ vor: 4, seit: 14 + 100 * welle(p), beuge: 7, innen: 0 });
+
+const AUFWAERMEN = [
+  ['Locker laufen', 0.72, (p) => ({ ...lauf(p), ...schwung(p) })],
+  ['Arme kreisen', 1.44, (p) => ({ ...lauf(p * 2, [-6, 11], 0.9), d: 0, ...beide(armkreis(p)) })],
+  ['Arme vorn öffnen und schließen', 1.44, (p) => ({ ...lauf(p * 2, [-6, 11], 0.9), d: 0, ...beide(armOeffnen(p)) })],
+  ['Unterarme nach außen drehen', 1.44, (p) => ({ ...lauf(p * 2, [-6, 11], 0.9), d: 0, ...beide({ vor: 4, seit: 9, beuge: 92, innen: 42 - 104 * welle(p) }) })],
+  ['Fersen zum Po', 0.76, (p) => ({ ...lauf(p, FERSEN), v: 7, ...schwung(p, 20) })],
+  ['Knie hoch', 0.8, (p) => ({ ...lauf(p, KNIE_HOCH), v: -1, ...schwung(p + 0.5, 32) })],
+];
+
+// Liegestütz: Schultern, Hüfte und Knöchel bilden eine Linie
+const OBEN = { h: [-5.5, 20.8, 0], v: 71 }; const UNTEN = { h: [-4.2, 10.2, 0], v: 86 }; const ZEHEN = [-45.6, 9.5, 5];
+const liegestuetz = (p, breit, pol) => { const t = welle(p); return { h: misch(OBEN.h, UNTEN.h, t), v: misch(OBEN.v, UNTEN.v, t), ...beide({ hand: [22, HAND, breit], pol, ...AM_BODEN }), f1: ZEHEN, f2: spiegel(ZEHEN), fuss: 1 }; };
+
+function burpee(p) {
+  const hand = weg(p, [[0, [22, HAND, 9]], [0.6, [22, HAND, 9]], [0.64, [21, 6, 9]], [0.72, [20, 58, 10]], [0.79, [6, 101, 9]], [0.84, [8, 98, 10]], [0.91, [18, 55, 11]], [0.97, [22, 10, 9.5]]]);
+  const fuss = weg(p, [[0, [0, FERSE, 6]], [0.02, [-1, FERSE, 6]], [0.07, [-22, 11, 6]], [0.12, ZEHEN], [0.46, ZEHEN], [0.52, [-20, 12, 6]], [0.58, [0, FERSE, 6]], [0.73, [0, FERSE, 6]], [0.79, [-1, 12, 6]], [0.85, [0, FERSE, 6]]]);
+  return {
+    h: weg(p, [[0, [-9, 20, 0]], [0.07, [-6, 33, 0]], [0.13, OBEN.h], [0.17, OBEN.h], [0.28, UNTEN.h], [0.32, UNTEN.h], [0.43, OBEN.h], [0.46, OBEN.h], [0.52, [-6, 33.5, 0]], [0.58, [-9, 20, 0]], [0.62, [-9, 20, 0]], [0.73, [0, 45, 0]], [0.79, [0, 52.5, 0]], [0.85, [-1, 44, 0]], [0.92, [-8, 31, 0]]]),
+    v: weg(p, [[0, 66], [0.07, 95], [0.13, 71], [0.17, 71], [0.28, 86], [0.32, 86], [0.43, 71], [0.46, 71], [0.52, 95], [0.58, 66], [0.62, 64], [0.73, 5], [0.79, 0], [0.85, 7], [0.92, 42]]),
+    b: weg(p, [[0, 16], [0.13, 0], [0.46, 0], [0.58, 16], [0.73, 0], [0.85, 2]]),
+    ...beide({ hand, pol: [-0.3, -1, 0.5], flach: weg(p, [[0, 1], [0.6, 1], [0.66, 0], [0.92, 0]]) }),
+    f1: fuss, f2: spiegel(fuss), fuss: weg(p, [[0, 0], [0.03, 0], [0.1, 1], [0.48, 1], [0.57, 0], [0.72, 0], [0.79, 1.5], [0.85, 0]]),
+  };
+}
+
+function boxen(p) {
+  const DECKUNG = { vor: 46, seit: 10, beuge: 130, innen: 20 }; const SCHLAG = { vor: 90, seit: -6, beuge: 4, innen: 10 };
+  const arm = (t) => Object.fromEntries(Object.keys(DECKUNG).map((k) => [k, misch(DECKUNG[k], SCHLAG[k], t)]));
+  const links = weg(p, [[0, 0], [0.04, 0], [0.13, 1], [0.27, 0], [0.9, 0]]); const rechts = weg(p, [[0, 0], [0.44, 0], [0.56, 1], [0.72, 0]]);
+  return {
+    h: [1.5 * rechts, 41.5 + 0.8 * Math.cos(4 * Math.PI * p), 0], v: 8, g: -18 + 26 * rechts, d: -14 - 16 * links + 44 * rechts, a1: arm(links), a2: arm(rechts), faust: 1,
+    f1: [10, FERSE, 6], f2: [-12, 6 + 1.5 * rechts, -7], fuss: [0, 0.3 + 0.3 * rechts], geradeaus: 1,
+  };
+}
+
+/** Sprung zur Seite: ein Bein trägt, das andere kreuzt dahinter, die Gegenhand geht zum Boden. */
+function skater(p) {
+  const fuss = (q) => weg(q, [[0, [4, FERSE, 20]], [0.16, [3, FERSE, 19]], [0.32, [-9, 12, -2]], [0.48, [-19, 9, -27]], [0.56, [-19, 9, -27]], [0.7, [-5, 11, 8]], [0.84, [3, FERSE, 20]]]);
+  const seite = weg(p, [[0, 1], [0.06, 1], [0.44, -1], [0.56, -1], [0.94, 1]]); const tief = Math.abs(seite) ** 1.5;
+  // u ist 1, wenn der Arm unten ist, und -1, wenn er hinten oben ist
+  const arm = (u) => ({ vor: 14 + 30 * tief + u * (u > 0 ? 24 : 105) * tief, seit: 48 - 46 * tief * (u > 0 ? u : 0) - 22 * tief * (u < 0 ? -u : 0), beuge: 24 - 16 * tief, innen: 10 });
+  return { h: [-7 * tief, 40 - 11 * tief, 13 * seite], v: 20 + 40 * tief, b: 8 * tief, d: 30 * seite, a1: arm(-seite), a2: arm(seite), f1: fuss(p), f2: spiegel(fuss(p + 0.5)) };
+}
+
+const GEFALTET = { vor: 46, seit: 4, beuge: 118, innen: 34 };
+function seitbeugen(p) {
+  const s = weg(p, [[0, 1], [0.1, 1], [0.4, -1], [0.6, -1], [0.9, 1]]); const tief = Math.abs(s) ** 1.4;
+  return { h: [-4 - 9 * tief, 37.5 - 12 * tief, 12.5 * s], v: 14 + 26 * tief, d: 0, ...beide(GEFALTET), f1: [0, FERSE, 21], f2: [0, FERSE, -21], aussen: 24 };
+}
+
+function hocke(p) {
+  const heben = (von, bis) => { const t = (p - von) / (bis - von); return t > 0 && t < 1 ? 5 * Math.sin(Math.PI * t) : 0; };
+  const x1 = weg(p, [[0, -1], [0.03, -1], [0.22, 13], [0.5, 13], [0.72, -1]]); const x2 = weg(p, [[0, -10], [0.25, -10], [0.47, 5], [0.75, 5], [0.97, -10]]);
+  return { h: [(x1 + x2) / 2 - 9, 25 + 3 * welle(p * 4), 0], v: 36, b: 4, d: 0, ...beide(GEFALTET), f1: [x1, FERSE + heben(0.03, 0.22) + heben(0.5, 0.72), 7], f2: [x2, FERSE + heben(0.25, 0.47) + heben(0.75, 0.97), -7], fuss: 0 };
+}
+
+function schwimmer(p) {
+  const s = welle(p); const arm = (t) => ({ vor: 167 + 19 * t, seit: 14, beuge: 10, innen: 0 }); const bein = (t, z) => [-45, 4 + 12 * t, z];
+  return { h: [-4, 7, 0], v: 88, b: -9, a1: arm(s), a2: arm(1 - s), f1: bein(1 - s, 5), f2: bein(s, -5), fuss: 2, kopf: -8 };
+}
+function zugBauchlage(p) {
+  const t = weg(p, [[0, 0], [0.06, 0], [0.46, 1], [0.56, 1]]);
+  return { h: [-4, 7, 0], v: 88, b: -14 - 3 * t, ...beide({ vor: 167, seit: 10 + 150 * t, beuge: 8 + 16 * Math.sin(Math.PI * t), innen: 0 }), f1: [-45, 5.5, 5], f2: [-45, 5.5, -5], fuss: 2, kopf: -6 };
+}
+
+function fussBeruehren(p) {
+  const eine = (q) => { const t = rest(q); return t < 0.5 ? Math.sin(Math.PI * t * 2) ** 1.3 : 0; }; const r = eine(p); const l = eine(p + 0.5); const s = r + l;
+  const arm = (t) => ({ vor: 176 - 104 * t, seit: 14 - 16 * t, beuge: 8, innen: 0 });
+  const bein = (t, z) => { const w = 2 + 76 * t; return [4 + 41 * Math.cos(w * GRAD), 6 + 41 * Math.sin(w * GRAD), z]; };
+  return { h: [4, 6.2, 0], v: -89 + 20 * s, b: 16 * s, d: 16 * (r - l), a1: arm(l), a2: arm(r), f1: bein(r, 5), f2: bein(l, -5), fuss: 1 };
+}
+function klappmesser(p) {
+  const t = weg(p, [[0, 0], [0.08, 0], [0.45, 1], [0.58, 1]]);
+  return { h: [0, 6.4, 0], v: -87 + 57 * t, b: 20 * t, ...beide({ vor: 176 - 112 * t, seit: 24 - 20 * t, beuge: 8 + 26 * t, innen: 12 }), f1: [41.4 - 17 * t, 9 + 12 * t, 5], f2: [41.4 - 17 * t, 9 + 12 * t, -5], fuss: 1 };
+}
+
+function bergsteiger(p) {
+  const bein = (q, z) => { const t = weg(q, [[0, 0], [0.08, 0], [0.42, 1], [0.58, 1], [0.92, 0]]); return [-36 + 36 * t, 9.6 + 3 * t + 3 * Math.sin(Math.PI * t), z]; };
+  return { h: [-4, 32 + 0.8 * welle(p * 2), 0], v: 91, b: 7, ...beide({ hand: [23, HAND, 10], pol: [-0.3, -1, 0.5], ...AM_BODEN }), f1: bein(p, 5), f2: bein(p + 0.5, -5), fuss: 1 };
+}
+
+function ausfallschritt(p) {
+  const t = rest(p * 2); const vorn = rest(p) < 0.5; const s = weg(t, [[0, 0], [0.08, 0], [0.34, 1], [0.62, 1], [0.9, 0]]); const tief = weg(t, [[0, 0], [0.22, 0.1], [0.45, 1], [0.54, 1], [0.78, 0.1], [0.9, 0]]);
+  const vor = [-9 + 38 * s, FERSE + 5 * Math.sin(Math.PI * s) * (1 - tief), 5]; const hinten = [-9 - 1.5 * tief, FERSE + 6.5 * tief, 5];
+  return { h: [-9 + 19 * s, 45 - 3 * s - 16 * tief, 0], v: 3, ...beide({ vor: 4, seit: 12, beuge: 16, innen: 0 }), f1: vorn ? vor : hinten, f2: spiegel(vorn ? hinten : vor), fuss: vorn ? [0, tief] : [tief, 0] };
+}
+
+const unterarmstuetz = (p) => ({ h: [-4.4, 14 + 0.5 * welle(p), 0], v: 81, ...beide({ hand: [34, HAND, 7], pol: [1, 0, 0], ...AM_BODEN }), f1: ZEHEN, f2: spiegel(ZEHEN), fuss: 1 });
+
+// Übungen: dauer in Sekunden für einen Durchlauf, sicht von der Seite oder von vorn, boden für Übungen im Liegen
+const FIGUREN = {
+  'Einlaufen und aufwärmen': { teile: AUFWAERMEN, sicht: 52 },
+  'Burpees': { dauer: 3.8, haltung: burpee },
+  'Schattenboxen': { dauer: 1.5, sicht: 42, haltung: boxen },
+  'Skater-Ausfallschritte': { dauer: 2.2, sicht: 74, haltung: skater },
+  'Kniebeugen, links und rechts verlagern': { dauer: 3.4, sicht: 66, haltung: seitbeugen },
+  'Gehen in der Hocke': { dauer: 4.4, haltung: hocke },
+  'Enge Liegestütze': { dauer: 2, boden: true, haltung: (p) => liegestuetz(p, 8.5, [-0.3, -1, 0.12]) },
+  'Arme vorn öffnen und schließen': { dauer: 1.2, sicht: 56, haltung: (p) => ({ ...lauf(p * 2, [-4, 8], 0.5), d: 0, ...beide(armOeffnen(p)) }) },
+  'Arme seitlich heben und senken': { dauer: 1.1, sicht: 62, haltung: (p) => ({ ...lauf(p * 2, [-4, 8], 0.5), d: 0, ...beide(armSeitlich(p)) }) },
+  'Bauchlage, Arm und Bein im Wechsel heben': { dauer: 2, boden: true, haltung: schwimmer },
+  'Bauchlage, Arme nach vorn und hinten': { dauer: 2.8, boden: true, haltung: zugBauchlage },
+  'Rückenlage, Hand zum anderen Fuß': { dauer: 3.4, boden: true, haltung: fussBeruehren },
+  'Klappmesser mit angezogenen Knien': { dauer: 2.8, boden: true, haltung: klappmesser },
+  'Bergsteiger': { dauer: 0.9, boden: true, haltung: bergsteiger },
+  'Stütz mit weit gestreckten Armen': { dauer: 3, boden: true, haltung: (p) => ({ h: [-5, 15.5 + 0.6 * welle(p), 0], v: 87, ...beide({ hand: [45, HAND, 9], pol: [-0.2, -1, 0.5], ...AM_BODEN }), f1: [-46, 9.4, 5], f2: [-46, 9.4, -5], fuss: 1 }) },
+  'Kniebeugen': { dauer: 2.8, haltung: (p) => { const t = weg(p, [[0, 0], [0.06, 0], [0.48, 1], [0.56, 1]]); return { h: [-15 * t, 45 - 22 * t, 0], v: 2 + 40 * t, b: -4 * t, ...beide({ vor: 6 + 122 * t, seit: 6, beuge: 10, innen: 10 }), f1: [0, FERSE, 8], f2: [0, FERSE, -8], aussen: 16 }; } },
+  'Liegestütze': { dauer: 2.4, boden: true, haltung: (p) => liegestuetz(p, 15, [-0.2, -0.8, 1]) },
+  'Ausfallschritte im Wechsel': { dauer: 5, haltung: ausfallschritt },
+  'Beckenheben': { dauer: 2.8, boden: true, haltung: (p) => { const w = 36 * weg(p, [[0, 0], [0.06, 0], [0.42, 1], [0.58, 1]]); return { h: [-27 + 27 * Math.cos(w * GRAD), 6 + 27 * Math.sin(w * GRAD), 0], v: -90 - w, ...beide({ hand: [0, HAND, 16], pol: [0, 0, 1], ...AM_BODEN }), kopf: w, f1: [20, FERSE, 6], f2: [20, FERSE, -6], fuss: 0 }; } },
+  'Unterarmstütz': { dauer: 3, boden: true, haltung: unterarmstuetz },
+  'Hampelmänner': { dauer: 1, sicht: 66, haltung: (p) => { const t = welle(p); const y = 3.5 * Math.abs(Math.sin(2 * Math.PI * p)); return { h: [0, 44.5 - 2.5 * t + y, 0], v: 2, ...beide({ vor: 3, seit: 10 + 155 * t, beuge: 8 + 10 * t, innen: 0 }), f1: [0, FERSE + y, 4.5 + 15 * t], f2: [0, FERSE + y, -4.5 - 15 * t] }; } },
+  'Rückenstrecker in Bauchlage': { dauer: 3, boden: true, haltung: (p) => { const t = weg(p, [[0, 0], [0.08, 0], [0.42, 1], [0.6, 1]]); return { h: [-4, 7.8, 0], v: 89 - 4 * t, b: -4 - 24 * t, ...beide({ vor: 172 - 10 * t, seit: 24, beuge: 10, innen: 0 }), f1: [-44.5, 4 + 9 * t, 5], f2: [-44.5, 4 + 9 * t, -5], fuss: 2 }; } },
+  'Trizepsstütz am Stuhl': { dauer: 2.6, stuhl: true, haltung: (p) => { const t = welle(p); return { h: [-8 + t, 26.5 - 12 * t, 0], v: 3, ...beide({ hand: [-17, 26, 10], pol: [-1, 0, 0.1], ...AM_BODEN }), f1: [25, FERSE, 5], f2: [25, FERSE, -5], fuss: 0.25 }; } },
+  'Kniehebelauf': { dauer: 0.7, haltung: (p) => ({ ...lauf(p, KNIE_HOCH, 1.8), v: 2, ...schwung(p + 0.5, 36) }) },
+  'Fahrrad-Crunches': { dauer: 2, boden: true, haltung: (p) => { const s = Math.cos(2 * Math.PI * p); const bein = (t, z) => [22 + 20 * t, 27 - 13 * t, z]; return { h: [3, 6.4, 0], v: -64, b: 24, d: -26 * s, ...beide({ vor: 128, seit: 52, beuge: 142, innen: 62 }), f1: bein((1 + s) / 2, 5), f2: bein((1 - s) / 2, -5), fuss: 1 }; } },
+};
+
+// ---------- Skelett ----------
 
 /** Gelenk und Ende von Arm oder Bein. pol gibt an, wohin sich Ellbogen oder Knie beugen. */
-function glied(von, ziel, laenge, pol, gestreckt) {
-  const weg = plus(ziel, von, -1); const u = eins(weg); const weit = gestreckt ? laenge * 1.99 : Math.min(Math.hypot(...weg), laenge * 1.99);
-  const p = eins(plus(pol, u, -mal(pol, u)));
-  return [plus(plus(von, u, weit / 2), p, Math.sqrt(laenge * laenge - weit * weit / 4)), plus(von, u, weit)];
+function glied(von, ziel, l1, l2, pol) {
+  const w = plus(ziel, von, -1); const u = eins(w); const weit = Math.min(Math.hypot(...w), (l1 + l2) * 0.998);
+  const x = (weit * weit + l1 * l1 - l2 * l2) / (2 * weit); const p = eins(plus(pol, u, -mal(pol, u)));
+  return [plus(plus(von, u, x), p, Math.sqrt(Math.max(0, l1 * l1 - x * x))), plus(von, u, weit)];
 }
+/** Drei Achsen eines Körperteils: u nach oben, f nach vorn, q zu Seite 1. */
+function achsen(vor, seite, dreh) {
+  const v = vor * GRAD; const s = seite * GRAD; const d = dreh * GRAD;
+  const u = [Math.sin(v) * Math.cos(s), Math.cos(v) * Math.cos(s), Math.sin(s)]; const f0 = eins(plus([Math.cos(v), -Math.sin(v), 0], u, -mal([Math.cos(v), -Math.sin(v), 0], u))); const q0 = kreuz(f0, u);
+  return { u, f: plus(f0.map((n) => n * Math.cos(d)), q0, Math.sin(d)), q: plus(q0.map((n) => n * Math.cos(d)), f0, -Math.sin(d)) };
+}
+const raum = (k, [vor, hoch, seit]) => plus(plus(k.f.map((n) => n * vor), k.u, hoch), k.q, seit);
 
-/** Alle Körperteile als Kapseln [Anfang, Radius, Ende, Radius, Farbe]. x zeigt nach vorn, y nach oben, z zur Seite. */
-function koerper(f, h, fuss) {
-  let huefte; let rumpf; let vorn; let quer; let haende; let fuesse; let polArm; let polBein;
-  const grad = Math.PI / 180;
-  if (f.vorn) {
-    const p = (i) => [h[i + 2], BODEN - h[i + 1], 60 - h[i]];
-    huefte = [h[2], BODEN - h[1], 60 - h[0]];
-    rumpf = eins([Math.sin(h[4] * grad), Math.cos(h[4] * grad), -Math.sin(h[3] * grad)]);
-    quer = eins([0, rumpf[2] * -1, 1]); vorn = kreuz(rumpf, quer);
-    haende = [p(5), p(8)]; fuesse = [p(11), p(14)];
-    polArm = [[-0.3, -1, 0.7], [-0.3, -1, -0.7]]; polBein = [[1, 0.1, 0.55], [1, 0.1, -0.55]];
-  } else {
-    const b = f.beugung || SEITE; const w = h[2] * grad; const hb = f.handbreite || SCHULTER;
-    const p = (i, z) => [h[i] - 60, BODEN - h[i + 1], z];
-    huefte = [h[0] - 60, BODEN - h[1], 0]; rumpf = [Math.sin(w), Math.cos(w), 0];
-    const bauch = b === RUECKENLAGE ? -1 : 1; vorn = [Math.cos(w) * bauch, -Math.sin(w) * bauch, 0]; quer = [0, 0, 1];
-    haende = [p(3, hb), p(5, -hb)]; fuesse = [p(7, HUEFTE), p(9, -HUEFTE)];
-    // Senkrecht zur Linie zwischen Anfang und Ende, in der Ebene von der Seite
-    const seitlich = (von, ziel, r, z) => { const d = eins(plus(ziel, von, -1)); return [d[1] * r, -d[0] * r, z]; };
-    polArm = haende.map((x, i) => seitlich(plus(huefte, rumpf, RUMPF), x, b[i], i ? -0.35 : 0.35));
-    polBein = fuesse.map((x, i) => seitlich(huefte, x, b[i + 2], i ? -0.12 : 0.12));
-  }
-  const brust = plus(huefte, rumpf, RUMPF); const kopfRichtung = eins(plus(misch(rumpf, [0, 1, 0], 0.15), vorn, 0.1));
-  const kopf = plus(brust, kopfRichtung, 11.5);
-  const teile = [
-    [plus(huefte, quer, 2.6), 5, plus(huefte, quer, -2.6), 5, 1],
-    [plus(huefte, rumpf, 4), 5.2, plus(huefte, rumpf, 15), 6, 2],
-    [plus(plus(brust, rumpf, -5), quer, 3.6), 5.4, plus(plus(brust, rumpf, -5), quer, -3.6), 5.4, 2],
-    [plus(brust, rumpf, -1), 2.8, plus(brust, kopfRichtung, 6), 2.5, 0],
-    [plus(kopf, kopfRichtung, -1.6), 4.3, plus(kopf, kopfRichtung, 1.4), 4.9, 3],
-  ];
-  [1, -1].forEach((s, i) => {
-    const schulter = plus(brust, quer, SCHULTER * s); const [ellbogen, hand] = glied(schulter, haende[i], ARM, polArm[i], f.gestreckt);
-    const unterarm = eins(plus(hand, ellbogen, -1));
-    teile.push([schulter, 3.3, ellbogen, 2.5, 0], [ellbogen, 2.5, hand, 1.7, 0], [hand, 1.9, plus(hand, unterarm, 2.4), 1.6, 0]);
-    const gelenk = plus(huefte, quer, HUEFTE * s); const [knie, ferse] = glied(gelenk, fuesse[i], BEIN, polBein[i], false);
-    const schiene = eins(plus(ferse, knie, -1)); const mitte = misch(gelenk, knie, 0.62);
-    // Vorderseite des Unterschenkels, damit der Fuß in die richtige Richtung zeigt
-    const spitze = eins(plus(vorn, schiene, -mal(vorn, schiene))); const flach = eins([1, 0, f.vorn ? 0.35 * s : 0.1 * s]);
-    const zehen = fuss <= 1 ? eins(misch(flach, spitze, fuss)) : eins(plus(spitze, schiene, 2.5));
-    teile.push([gelenk, 4.8, mitte, 4.1, 1], [mitte, 3.9, knie, 3.1, 0], [knie, 3.1, ferse, 2, 0], [plus(ferse, zehen, -1), 2.2, plus(ferse, zehen, 6), 1.8, 4]);
+/** Alle Körperteile als Kapseln [Anfang, Radius, Ende, Radius, Farbe + Muskelbauch / 10] sowie Lage von Becken, Brust und Kopf. */
+function koerper(p) {
+  const neig = p.v || 0; const s = p.s || 0; const g = p.g || 0; const kr = p.b || 0;
+  const becken = achsen(neig, s, g); const brust = achsen(neig + kr, s, g + (p.d || 0));
+  const taille = plus(p.h, becken.u, 10); const hals = plus(taille, brust.u, 17);
+  // Im Stehen bleibt der Blick nach vorn gerichtet, im Liegen folgt der Kopf dem Rücken
+  const n = neig + kr; const folgt = n < 0 ? 1 : 0.35 + 0.65 * weich((n - 45) / 30);
+  const kopf = achsen(n * folgt + (n < 0 ? 8 : 0) + (p.kopf || 0), s * 0.5, (g + (p.d || 0)) * (p.geradeaus ? 0.1 : 0.35));
+  const genick = plus(hals, brust.u, 2.5); const schaedel = plus(genick, kopf.u, 8.2);
+  const teile = [[plus(hals, brust.u, -1), 3.4, plus(genick, kopf.u, 3.5), 2.9, 0], [plus(plus(hals, brust.q, 6.4), brust.u, -3), 2.6, plus(plus(hals, brust.q, -6.4), brust.u, -3), 2.6, 2]];
+  const arme = [p.a1, p.a2]; const fuesse = [p.f1, p.f2];
+  [1, -1].forEach((z, i) => {
+    const a = arme[i]; const schulter = plus(plus(hals, brust.q, SCHULTER * z), brust.u, -3.3); let ellbogen; let hand;
+    if (a.hand) [ellbogen, hand] = glied(schulter, a.hand, OBERARM, UNTERARM, raum(brust, [a.pol[0], a.pol[1], a.pol[2] * z]));
+    else {
+      const v = a.vor * GRAD; const o = a.seit * GRAD; const m = a.innen * GRAD; const e = a.beuge * GRAD;
+      const ob = [Math.sin(v) * Math.cos(o), -Math.cos(v) * Math.cos(o), Math.sin(o)];
+      const quer = [Math.cos(v) * Math.cos(m), Math.sin(v) * Math.cos(m), -Math.sin(m)]; const r = eins(plus(quer, ob, -mal(quer, ob)));
+      const un = plus(ob.map((x) => x * Math.cos(e)), r, Math.sin(e)); const welt = (x) => raum(brust, [x[0], x[1], x[2] * z]);
+      ellbogen = plus(schulter, welt(ob), OBERARM); hand = plus(ellbogen, welt(un), UNTERARM);
+    }
+    const un = eins(plus(hand, ellbogen, -1)); const finger = eins(misch(un, eins([brust.u[0], 0, brust.u[2]]), 0.92 * (a.flach || 0)));
+    const mitte = misch(schulter, ellbogen, 0.58);
+    // Der Daumen zeigt zur Körpermitte, bei aufgestützter Hand liegt er am Boden
+    const innen = eins(plus(misch(brust.q.map((x) => -x * z), brust.f, 0.45), un, -mal(misch(brust.q.map((x) => -x * z), brust.f, 0.45), un)));
+    teile.push([schulter, 3.7, mitte, 3.25, 2.03], [mitte, 2.7, ellbogen, 2.15, 0.02], [ellbogen, 2.15, hand, 1.4, 0.06]);
+    if (p.faust) teile.push([plus(hand, un, 1.4), 2.1, plus(hand, un, 3), 2, 0], [plus(plus(hand, un, 1.4), innen, 1.4), 1, plus(plus(hand, un, 3.2), innen, 1.7), 0.9, 0]);
+    else teile.push([plus(hand, finger, 0.6), 1.6, plus(hand, finger, 5), 1.05, 0], [plus(hand, finger, 0.8), 0.9, plus(plus(hand, finger, 2.9), innen, 2), 0.65, 0]);
+    const gelenk = plus(p.h, becken.q, HUEFTE * z); const ziel = fuesse[i]; const auswaerts = (p.aussen || 6) * GRAD;
+    // Das Knie zeigt immer quer zum Bein nach vorn, auch wenn die Ferse am Po ist
+    const pol = plus(eins(kreuz(becken.q, plus(ziel, gelenk, -1))), becken.q, Math.tan(auswaerts) * z); const [knie, knoechel] = glied(gelenk, ziel, SCHENKEL, SCHIENE, pol);
+    const sch = eins(plus(knoechel, knie, -1)); const flach = [Math.cos(auswaerts), 0, Math.sin(auswaerts) * z]; const vorn = eins(kreuz(becken.q, sch));
+    const art = Array.isArray(p.fuss) ? p.fuss[i] : p.fuss ?? Math.min(1, Math.max(0, (knoechel[1] - FERSE) / 9));
+    const zehen = art <= 1 ? eins(misch(flach, eins(plus(vorn, sch, 0.15)), art)) : eins(misch(eins(plus(vorn, sch, 0.15)), sch, (art - 1) * 0.85));
+    const sohle = art <= 1 ? misch([0, -1, 0], sch, art) : sch; const ferse = plus(knoechel, sohle, 1.9 * (art > 1 ? 2 - art : 1));
+    const saum = misch(gelenk, knie, 0.74);
+    teile.push([gelenk, 5.1, saum, 4.2, 1.03], [saum, 3.5, knie, 2.9, 0], [plus(knie, sch, 0.5), 2.7, knoechel, 1.7, 0.11], [plus(ferse, zehen, -2), 2.1, plus(ferse, zehen, 7.4), 1.8, 4]);
   });
-  return { teile, kopf, blick: eins(plus(vorn, kopfRichtung, -0.75)) };
+  return { teile, becken, brust, kopf, mitten: [plus(p.h, becken.u, 1), misch(plus(p.h, becken.u, 9), plus(taille, brust.u, 1), 0.5), plus(taille, brust.u, 8.6), schaedel] };
 }
 
-/** Haltung zum Zeitpunkt t in Sekunden. Jede Bewegung beginnt und endet sanft. */
-function haltung(f, t) {
-  const n = f.haltungen.length; const x = (t / f.dauer) % 1 * n; const i = Math.floor(x); const j = (i + 1) % n;
-  const w = (1 - Math.cos(Math.PI * (x - i))) / 2; const fuss = (k) => Array.isArray(f.fuss) ? f.fuss[k] : f.fuss || 0;
-  return koerper(f, misch(f.haltungen[i], f.haltungen[j], w), fuss(i) + (fuss(j) - fuss(i)) * w);
+/** Zustand einer Übung nach t Sekunden. anteil ist bei mehrteiligen Übungen der Fortschritt von 0 bis 1. */
+function stand(f, t, anteil) {
+  if (!f.teile) return koerper(f.haltung(rest(t / f.dauer)));
+  const n = f.teile.length; const x = anteil == null ? (t / 3.2) % n : Math.min(0.9999, anteil) * n;
+  const i = Math.floor(x); return koerper(f.teile[i][2](rest(t / f.teile[i][1])));
 }
+
+/** Name des Teils, der gerade dran ist, zum Beispiel beim Aufwärmen. */
+export function figurTeil(name, anteil) { const f = Object.hasOwn(FIGUREN, name) && FIGUREN[name]; return f && f.teile ? f.teile[Math.floor(Math.min(0.9999, Math.max(0, anteil)) * f.teile.length)][0] : ''; }
 
 // ---------- Zeichnen ----------
 
-const TEILE = 19;
+const KAPSELN = 20;
 const ECKEN = 'attribute vec2 p; varying vec2 v; void main() { v = p; gl_Position = vec4(p, 0., 1.); }';
-// Der Körper ist eine Abstandsfunktion aus weich verbundenen Kapseln. Jeder Bildpunkt tastet sich an die Oberfläche heran.
+// Der Körper ist eine Abstandsfunktion aus weich verbundenen Kapseln und Ellipsoiden. Jeder Bildpunkt tastet sich an die Oberfläche heran.
 const PUNKTE = `precision highp float;
-varying vec2 v; uniform vec4 A[${TEILE}]; uniform vec4 B[${TEILE}]; uniform float F[${TEILE}];
-uniform vec3 rechts, hoch, tief, kopf, blick; uniform vec2 masse; uniform float stuhl, pixel; uniform vec4 kugel;
-float kapsel(vec3 p, vec4 a, vec4 b) { vec3 q = p - a.xyz, d = b.xyz - a.xyz; float h = clamp(dot(q, d) / dot(d, d), 0., 1.); return length(q - d * h) - mix(a.w, b.w, h); }
+varying vec2 v; uniform vec4 A[${KAPSELN}]; uniform vec4 B[${KAPSELN}]; uniform float F[${KAPSELN}]; uniform vec3 M[4]; uniform vec3 X[9];
+uniform vec3 rechts, hoch, tief; uniform vec2 masse; uniform float stuhl, pixel, blickhoehe; uniform vec4 kugel;
+// Der Muskelbauch sitzt im oberen Drittel, zum Beispiel bei der Wade
+float kapsel(vec3 p, vec4 a, vec4 b, float f) { vec3 q = p - a.xyz, d = b.xyz - a.xyz; float h = clamp(dot(q, d) / dot(d, d), 0., 1.); return length(q - d * h) - mix(a.w, b.w, h) - fract(f) * 67.5 * h * (1. - h) * (1. - h); }
+float oval(vec3 q, vec3 r) { float a = length(q / r), b = length(q / (r * r)); return a * (a - 1.) / max(b, .0001); }
+float weich(float a, float b, float k) { float h = max(k - abs(a - b), 0.) / k; return min(a, b) - h * h * k * .25; }
 float kasten(vec3 p, vec3 b) { vec3 q = abs(p) - b; return length(max(q, 0.)) + min(max(q.x, max(q.y, q.z)), 0.) - .5; }
-float sitz(vec3 p) { vec3 q = p - vec3(-25., 23., 0.); vec3 b = vec3(abs(q.x) - 7., q.y + 11.5, abs(q.z) - 9.5); return min(kasten(q, vec3(8., .8, 10.5)), kasten(b, vec3(.5, 11., .5))); }
+float sitz(vec3 p) { vec3 q = p - vec3(-26., 22.3, 0.); vec3 b = vec3(abs(q.x) - 8.5, q.y + 11., abs(q.z) - 11.5); return min(kasten(q, vec3(9.5, .8, 12.5)), kasten(b, vec3(.5, 10.5, .5))); }
+// f nach vorn, u nach oben, q zur Seite
+vec3 lage(vec3 p, int i) { if (i == 0) { p -= M[0]; return vec3(dot(p, X[0]), dot(p, X[1]), dot(p, X[2])); } if (i == 1) { p -= M[1]; return vec3(dot(p, X[3]), dot(p, X[4]), dot(p, X[5])); } if (i == 2) { p -= M[2]; return vec3(dot(p, X[3]), dot(p, X[4]), dot(p, X[5])); } p -= M[3]; return vec3(dot(p, X[6]), dot(p, X[7]), dot(p, X[8])); }
+float beckenteil(vec3 p) { return oval(lage(p, 0), vec3(5.4, 6.2, 7.3)); }
+float rumpf(vec3 p) { return weich(oval(lage(p, 1), vec3(4.7, 8.5, 7.)), oval(lage(p, 2), vec3(5.5, 9.4, 9.9)), 4.); }
+float haar(vec3 q) { return max(oval(q - vec3(-.7, 1.3, 0.), vec3(5.5, 5.5, 4.85)), (1.1 + .92 * q.x + .03 * q.z * q.z - q.y) * .7); }
+float kopfform(vec3 p) {
+  vec3 q = lage(p, 3); float d = oval(q - vec3(-.3, .9, 0.), vec3(5.5, 5.5, 4.6)); d = weich(d, oval(q - vec3(1.3, -2.9, 0.), vec3(3.9, 3.7, 3.4)), 2.5);
+  d = weich(d, length(q - vec3(5.2, -1.1, 0.)) - .75, 1.2); return min(min(d, oval(vec3(q.x + .2, q.y + .6, abs(q.z) - 4.6), vec3(1.1, 1.6, .6))), haar(q));
+}
 float feld(vec3 p) {
-  float d = 1e3;
-  for (int i = 0; i < ${TEILE}; i++) { float e = kapsel(p, A[i], B[i]); float h = max(1.5 - abs(d - e), 0.); d = min(d, e) - h * h / 6.; }
+  float d = weich(beckenteil(p), rumpf(p), 2.);
+  for (int i = 0; i < ${KAPSELN}; i++) d = weich(d, kapsel(p, A[i], B[i], F[i]), F[i] > 1.9 && F[i] < 3. ? 3.2 : 1.1);
+  d = weich(d, kopfform(p), .8);
   if (stuhl > .5) d = min(d, sitz(p));
   return d;
 }
-float schatten(vec3 p, vec3 l) { float s = 1., t = 1.5; for (int i = 0; i < 14; i++) { float d = feld(p + l * t); s = min(s, 7. * d / t); t += clamp(d, 1.5, 7.); if (s < .02 || t > 75.) break; } return clamp(s, 0., 1.); }
+float schatten(vec3 p, vec3 l) { float s = 1., t = 1.5; for (int i = 0; i < 14; i++) { float d = feld(p + l * t); s = min(s, 7. * d / t); t += clamp(d, 1.5, 8.); if (s < .02 || t > 85.) break; } return clamp(s, 0., 1.); }
 void main() {
-  vec3 o = vec3(0., 41., 0.) + rechts * v.x * masse.x + hoch * v.y * masse.y - tief * 90.;
-  vec3 l = normalize(rechts * -.45 + vec3(0., 1., 0.) - tief * .55);
+  vec3 o = vec3(0., blickhoehe, 0.) + rechts * v.x * masse.x + hoch * v.y * masse.y - tief * 110.;
+  vec3 l = normalize(rechts * -.5 + vec3(0., 1., 0.) - tief * .6);
   float t = 20., d = 0., nah = 1e3; bool da = false;
-  // Strahlen, die weit am Körper vorbeigehen, sparen sich die Suche
+  // Strahlen, die am Körper vorbeigehen, sparen sich die Suche
   vec3 w = kugel.xyz - o; float mitte = dot(w, tief); float quer = length(w - tief * mitte);
-  if (quer < kugel.w || stuhl > .5) for (int i = 0; i < 56; i++) { if (i == 0 && stuhl < .5) t = max(t, mitte - sqrt(kugel.w * kugel.w - quer * quer)); d = feld(o + tief * t); nah = min(nah, d); if (d < .06) { da = true; break; } t += d * .95; if (t > 165.) break; }
+  if (quer < kugel.w) { t = mitte - sqrt(kugel.w * kugel.w - quer * quer); for (int i = 0; i < 60; i++) { d = feld(o + tief * t); nah = min(nah, d); if (d < .05) { da = true; break; } t += d * .9; if (t > mitte + kugel.w) break; } }
   float boden = -o.y / tief.y; vec4 farbe = vec4(0.);
-  vec3 b = o + tief * boden; vec2 m = abs(b.xz) - vec2(45., 17.); float rand = length(max(m, 0.)) + min(max(m.x, m.y), 0.) - 3.;
+  vec3 b = o + tief * boden; vec2 m = abs(b.xz) - vec2(54., 21.); float rand = length(max(m, 0.)) + min(max(m.x, m.y), 0.) - 3.;
   float matte = clamp(.5 - rand / pixel, 0., 1.);
   if (matte > 0.) farbe = vec4(vec3(.27, .31, .38) * mix(.45, 1., schatten(b, l)), 1.) * matte;
   float deckung = da ? 1. : clamp(1. - nah / pixel, 0., 1.);
-  if ((da && (t < boden || matte <= 0.))) {
+  if (da && (t < boden || matte <= 0.)) {
     vec3 p = o + tief * t; vec2 e = vec2(.08, 0.);
     vec3 n = normalize(vec3(feld(p + e.xyy) - feld(p - e.xyy), feld(p + e.yxy) - feld(p - e.yxy), feld(p + e.yyx) - feld(p - e.yyx)));
-    float best = 1e3, f = 0.; for (int i = 0; i < ${TEILE}; i++) { float k = kapsel(p, A[i], B[i]); if (k < best) { best = k; f = F[i]; } }
-    vec3 c = vec3(.87, .66, .52);
-    if (f > .5) c = vec3(.13, .15, .19);
-    if (f > 1.5) c = vec3(.93, .94, .96);
-    if (f > 2.5) c = dot(p - kopf, blick) < 1.1 ? vec3(.2, .14, .11) : vec3(.87, .66, .52);
-    if (f > 3.5) c = vec3(.82, .25, .2);
+    vec3 haut = vec3(.85, .63, .49), hemd = vec3(.17, .4, .66), hose = vec3(.12, .13, .17), c = haut;
+    float best = beckenteil(p), f = 1.; float k = rumpf(p); if (k < best) { best = k; f = 2.; }
+    for (int i = 0; i < ${KAPSELN}; i++) { k = kapsel(p, A[i], B[i], F[i]); if (k < best) { best = k; f = F[i]; } }
+    k = kopfform(p); if (k < best) { best = k; f = 3.; }
+    if (f > .5) c = hose;
+    if (f > 1.5) c = hemd;
+    if (f > 2.5) {
+      vec3 q = lage(p, 3); c = haut; if (haar(q) < .12) c = vec3(.17, .11, .08);
+      vec2 auge = vec2(q.y - .2, abs(q.z) - 1.9); if (q.x > 2.5 && length(auge * vec2(1.3, 1.)) < .55) c = vec3(.1, .08, .08);
+      if (q.x > 2.5 && abs(q.y - 1.5) < .28 && abs(abs(q.z) - 1.9) < 1.) c = vec3(.2, .13, .1);
+      if (q.x > 2.5 && abs(q.y + 4.1) < .2 && abs(q.z) < 1.3) c = vec3(.62, .36, .3);
+    }
+    if (f > 3.5) c = vec3(.86, .87, .9);
     if (stuhl > .5 && sitz(p) < best) c = vec3(.55, .42, .3);
-    float hell = max(dot(n, l), 0.) * mix(.35, 1., schatten(p + n * .6, l));
-    float himmel = .5 + .5 * n.y; float kante = pow(1. - max(dot(n, -tief), 0.), 3.);
-    c = c * (.3 + .18 * himmel + .72 * hell) + kante * .1;
-    farbe = vec4(pow(c, vec3(.9)), 1.);
-  } else if (!da && deckung > 0.) farbe = mix(farbe, vec4(.3, .25, .22, 1.), deckung * .6);
+    float hell = max(dot(n, l), 0.) * mix(.35, 1., schatten(p + n * .6, l)); float himmel = .5 + .5 * n.y; float kante = pow(1. - max(dot(n, -tief), 0.), 3.);
+    farbe = vec4(pow(c * (.32 + .2 * himmel + .7 * hell) + kante * .09, vec3(.9)), 1.);
+  } else if (!da && deckung > 0.) farbe = mix(farbe, vec4(.25, .22, .22, 1.), deckung * .6);
   gl_FragColor = farbe;
 }`;
 
@@ -168,29 +320,39 @@ function bereit() {
   const prog = gl.createProgram();
   for (const [art, text] of [[gl.VERTEX_SHADER, ECKEN], [gl.FRAGMENT_SHADER, PUNKTE]]) { const s = gl.createShader(art); gl.shaderSource(s, text); gl.compileShader(s); gl.attachShader(prog, s); }
   gl.linkProgram(prog);
-  if (!gl.getProgramParameter(prog, gl.LINK_STATUS)) { console.error(gl.getProgramInfoLog(prog)); gl = null; return null; }
-  gl.useProgram(prog); gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer()); gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 3, -1, -1, 3]), gl.STATIC_DRAW);
-  gl.enableVertexAttribArray(0); gl.bindAttribLocation(prog, 0, 'p'); gl.vertexAttribPointer(gl.getAttribLocation(prog, 'p'), 2, gl.FLOAT, false, 0, 0);
-  orte = Object.fromEntries(['A', 'B', 'F', 'rechts', 'hoch', 'tief', 'kopf', 'blick', 'masse', 'stuhl', 'pixel', 'kugel'].map((n) => [n, gl.getUniformLocation(prog, n)]));
+  if (!gl.getProgramParameter(prog, gl.LINK_STATUS)) { console.error('Figur:', gl.getProgramInfoLog(prog), gl.getAttachedShaders(prog).map((s) => gl.getShaderInfoLog(s)).join(' ')); gl = null; return null; }
+  gl.useProgram(prog); gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer()); gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 1, -1, -1, 1, 1, 1]), gl.STATIC_DRAW);
+  const p = gl.getAttribLocation(prog, 'p'); gl.enableVertexAttribArray(p); gl.vertexAttribPointer(p, 2, gl.FLOAT, false, 0, 0);
+  orte = Object.fromEntries(['A', 'B', 'F', 'M', 'X', 'rechts', 'hoch', 'tief', 'masse', 'stuhl', 'pixel', 'blickhoehe', 'kugel'].map((n) => [n, gl.getUniformLocation(prog, n)]));
   // Nach längerer Zeit im Hintergrund kann das Handy den Grafikspeicher leeren. Dann beim nächsten Bild neu anfangen.
   c.addEventListener('webglcontextlost', () => { gl = undefined; });
   return gl;
 }
 
-function zeichne(ziel, f, t) {
-  const b = ziel.width; const h = ziel.height; const g = gl.canvas;
-  if (g.width !== b || g.height !== h) { g.width = b; g.height = h; gl.viewport(0, 0, b, h); }
-  const { teile, kopf, blick } = haltung(f, t);
-  const dreh = (f.vorn ? 62 : 28) * Math.PI / 180; const kipp = 13 * Math.PI / 180;
+/** Zeichnet mehrere Figuren nebeneinander in ein gemeinsames Bild und verteilt es dann. Das ist viel schneller als jede für sich. */
+function zeichne(auftraege) {
+  const g = gl.canvas; let x = 0; let y = 0; let spalte = 0; let breite = 0; let hoehe = 0;
+  for (const a of auftraege) {
+    const { width: b, height: h } = a.ziel; if (y && y + h > 2048) { x += spalte; y = 0; spalte = 0; }
+    a.x = x; a.y = y; y += h; spalte = Math.max(spalte, b); breite = Math.max(breite, x + b); hoehe = Math.max(hoehe, y);
+  }
+  if (g.width < breite || g.height < hoehe) { g.width = Math.max(g.width, breite); g.height = Math.max(g.height, hoehe); }
+  for (const a of auftraege) { gl.viewport(a.x, g.height - a.y - a.ziel.height, a.ziel.width, a.ziel.height); male(a); }
+  for (const { ziel, x: links, y: oben } of auftraege) { const k = ziel.getContext('2d'); k.clearRect(0, 0, ziel.width, ziel.height); k.drawImage(g, links, oben, ziel.width, ziel.height, 0, 0, ziel.width, ziel.height); }
+}
+
+function male({ ziel, f, t, anteil }) {
+  const b = ziel.width; const h = ziel.height;
+  const { teile, becken, brust, kopf, mitten } = stand(f, t, anteil);
+  const dreh = (f.sicht ?? 26) * GRAD; const kipp = (f.boden ? 17 : 11) * GRAD; const hoehe = f.boden ? 50 : 59;
   const rechts = [Math.cos(dreh), 0, -Math.sin(dreh)]; const tief = [-Math.sin(dreh) * Math.cos(kipp), -Math.sin(kipp), -Math.cos(dreh) * Math.cos(kipp)];
-  const hoehe = 52;
   gl.uniform4fv(orte.A, teile.flatMap((x) => [...x[0], x[1]])); gl.uniform4fv(orte.B, teile.flatMap((x) => [...x[2], x[3]])); gl.uniform1fv(orte.F, teile.map((x) => x[4]));
-  gl.uniform3fv(orte.rechts, rechts); gl.uniform3fv(orte.tief, tief); gl.uniform3fv(orte.hoch, kreuz(rechts, tief)); gl.uniform3fv(orte.kopf, kopf); gl.uniform3fv(orte.blick, blick);
-  const punkte = teile.flatMap((x) => [x[0], x[2]]); const m = [0, 1, 2].map((i) => (Math.min(...punkte.map((p) => p[i])) + Math.max(...punkte.map((p) => p[i]))) / 2);
-  gl.uniform4f(orte.kugel, ...m, Math.max(...punkte.map((p) => Math.hypot(...plus(p, m, -1)))) + 7);
-  gl.uniform2f(orte.masse, hoehe * b / h, hoehe); gl.uniform1f(orte.stuhl, f.stuhl ? 1 : 0); gl.uniform1f(orte.pixel, hoehe * 2 / h);
-  gl.drawArrays(gl.TRIANGLES, 0, 3);
-  const k = ziel.getContext('2d'); k.clearRect(0, 0, b, h); k.drawImage(g, 0, 0);
+  gl.uniform3fv(orte.M, mitten.flat()); gl.uniform3fv(orte.X, [becken, brust, kopf].flatMap((k) => [...k.f, ...k.u, ...k.q]));
+  gl.uniform3fv(orte.rechts, rechts); gl.uniform3fv(orte.tief, tief); gl.uniform3fv(orte.hoch, kreuz(rechts, tief));
+  const punkte = [...teile.flatMap((x) => [x[0], x[2]]), mitten[3], ...(f.stuhl ? [[-36, 0, 13], [-36, 0, -13]] : [])]; const m = [0, 1, 2].map((i) => (Math.min(...punkte.map((p) => p[i])) + Math.max(...punkte.map((p) => p[i]))) / 2);
+  gl.uniform4f(orte.kugel, ...m, Math.max(...punkte.map((p) => Math.hypot(...plus(p, m, -1)))) + 8);
+  gl.uniform2f(orte.masse, hoehe * b / h, hoehe); gl.uniform1f(orte.stuhl, f.stuhl ? 1 : 0); gl.uniform1f(orte.pixel, hoehe * 2 / h); gl.uniform1f(orte.blickhoehe, f.boden ? 24 : 49);
+  gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
 }
 
 export const hatFigur = (name) => Object.hasOwn(FIGUREN, name);
@@ -210,18 +372,19 @@ export function figurenStarten(bewegt = true) {
     requestAnimationFrame(bild);
     // Etwa 30 Bilder pro Sekunde reichen und schonen den Akku
     if (jetzt - zuletzt < 30) return;
-    const s = zuletzt ? Math.min(0.1, (jetzt - zuletzt) / 1000) : 0; zuletzt = jetzt;
+    const s = zuletzt ? Math.min(0.1, (jetzt - zuletzt) / 1000) : 0; zuletzt = jetzt; const auftraege = [];
     for (const c of alle) {
       const r = c.getBoundingClientRect(); if (!r.width || r.bottom < 0 || r.top > innerHeight) continue;
       const name = c.dataset.figur; const f = FIGUREN[name]; const neu = c.gezeigt !== name;
-      if (neu) { c.gezeigt = name; c.zeit = bewegt ? 0 : f.dauer / f.haltungen.length; }
+      if (neu) { c.gezeigt = name; c.zeit = bewegt ? 0 : (f.dauer || 0) * 0.45; }
       if (!neu && (!bewegt || c.dataset.halt)) continue;
       const d = Math.min(1.75, devicePixelRatio || 1); const b = Math.round(r.width * d); const h = Math.round(r.height * d);
       if (c.width !== b || c.height !== h) { c.width = b; c.height = h; }
-      c.zeit += s; zeichne(c, f, c.zeit);
+      c.zeit += s; auftraege.push({ ziel: c, f, t: c.zeit, anteil: c.dataset.anteil ? Number(c.dataset.anteil) : undefined });
     }
+    if (auftraege.length) zeichne(auftraege);
   }
 }
 
 /** Ein einzelnes Bild zu einem festen Zeitpunkt, zum Prüfen der Haltungen. */
-export const figurBild = (c, name, anteil) => bereit() && zeichne(c, FIGUREN[name], FIGUREN[name].dauer * anteil);
+export function figurBild(c, name, p, teil) { const f = FIGUREN[name]; if (bereit()) zeichne([{ ziel: c, f, t: teil == null ? f.dauer * p : f.teile[teil][1] * p, anteil: teil == null ? undefined : (teil + 0.5) / f.teile.length }]); }

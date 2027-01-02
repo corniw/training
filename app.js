@@ -2,7 +2,7 @@ import * as R from './regeln.js';
 import * as DB from './speicher.js';
 import * as I from './intervall.js';
 import * as A from './abgleich.js';
-import { figur, figurenStarten } from './figuren.js';
+import { figur, figurenStarten, figurTeil } from './figuren.js';
 
 const VERSION = '1.7.0';
 const STANDARD = { ablagen: false, stange: 20, scheiben: [], khSprung: 2, baender: [], ton: true, lautlos: true, vibration: true, wach: true, design: 'dunkel', groesse: null, startgewicht: null, eiweiss: null, letzterExport: null };
@@ -1070,10 +1070,12 @@ function ivTakt() {
   setze('#ivnr', iv.conf.uebungen.length > 1 ? `Übung ${a.nr} von ${iv.conf.uebungen.length}` : '');
   setze('#ivart', iv.seit ? IV_ART[a.art] : 'Angehalten');
   setze('#ivuhr', uhr(st.rest));
-  setze('#ivname', a.art === 'aktiv' ? a.name : a.name ? `Gleich: ${a.name}` : '');
+  // Das Aufwärmen besteht aus mehreren Teilen, die Figur und der Text wechseln mit
+  const anteil = a.art === 'aktiv' ? (ms / 1000 - I.beginn(iv.teile, st.i) / 1000) / a.s : 0; const teil = a.art === 'aktiv' && figurTeil(a.name, anteil);
+  setze('#ivname', teil || (a.art === 'aktiv' ? a.name : a.name ? `Gleich: ${a.name}` : ''));
   // In der Pause ist schon die nächste Übung zu sehen
   const bild = $('#ivfigur'); if (bild.dataset.name !== a.name) { bild.dataset.name = a.name; bild.innerHTML = figur(a.name); figurenStarten(bewegt()); }
-  const c = bild.querySelector('canvas'); if (c) c.dataset.halt = iv.seit ? '' : 'ja';
+  const c = bild.querySelector('canvas'); if (c) { c.dataset.halt = iv.seit ? '' : 'ja'; c.dataset.anteil = teil ? anteil : ''; }
   setze('#ivdanach', a.art === 'aktiv' ? (naechster ? (naechster.name ? `Danach: ${naechster.name}` : '') : 'Letztes Intervall') : '');
   $('#ivfort').value = Math.round(ms / (I.gesamt(iv.teile) * 10));
   setze('#ivrest', `Noch ${uhr(Math.ceil(I.gesamt(iv.teile) - ms / 1000))} min`);
